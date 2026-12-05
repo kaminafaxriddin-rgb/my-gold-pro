@@ -9,7 +9,7 @@ import database
 
 def send_phone_push(title: str, message: str, priority: str = "high"):
     try:
-        url = "https://ntfy.sh" + settings.NTFY_TOPIC
+        url = "https://ntfy.sh/" + settings.NTFY_TOPIC
         requests.post(
             url,
             data=message.encode("utf-8"),
