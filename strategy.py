@@ -1,10 +1,23 @@
 import json
+import requests
 import yfinance as yf
 import ta
 import pytz
 from datetime import datetime
 import settings
 import database
+
+def send_phone_push(title: str, message: str, priority: str = "high"):
+    try:
+        url = "https://ntfy.sh" + settings.NTFY_TOPIC
+        requests.post(
+            url,
+            data=message.encode("utf-8"),
+            headers={"Title": title.encode("utf-8"), "Priority": priority},
+            timeout=5
+        )
+    except:
+        pass
 
 def detect_signal_tier(adx_val: float, atr_val: float):
     if adx_val >= 50 or atr_val >= 4.5:
@@ -40,13 +53,13 @@ def run_sniper_engine(balance: float):
     rsi_m5 = ta.momentum.rsi(close_m5, window=14).iloc[-1]
     macd_m5 = ta.trend.macd_diff(close_m5).iloc[-1]
 
-    # 1. FAOL SAVDO NAZORATI
     active = database.get_active_trade()
     if active:
         entry = active["entry"]
         t_type = active["type"]
         target_pips = active.get("target_pips", 100)
         target_tp = active["tp1"]
+        last_alert = active.get("last_alert", "")
         
         if t_type == "BUY":
             pips_diff = round((price - entry) * 10, 1)
@@ -65,52 +78,39 @@ def run_sniper_engine(balance: float):
         be_note = "ESLATMA: +80 pipsdan oshdi, Stop Loss ni kirish narxiga (0 ga) suring!" if pips_diff >= 80 else ""
 
         if close_now:
-            report = (
-                f"SAVDONI HOZIROQ YOPING!\n"
-                f"SIGNAL TURI: {target_pips} PIPSLIK {t_type}\n"
-                f"KIRISH: {entry} -> HOZIR: {price}\n"
-                f"NATIJA: {pips_text} bo'ldi\n"
-                f"YOZMA TAHLIL: {target_pips} pipslik maqsad bajarildi yoki himoya chegarasiga yetdi. Bitimni yoping."
-            )
+            report = f"SAVDONI HOZIROQ YOPING!\nSIGNAL: {target_pips} PIPSLIK {t_type}\nKIRISH: {entry} -> HOZIR: {price}\nNATIJA: {pips_text} bo'ldi"
+            if last_alert != "CLOSE_NOW":
+                send_phone_push("SAVDONI HOZIROQ YOPING!", report, "urgent")
+                active["last_alert"] = "CLOSE_NOW"
+                with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(active, f, ensure_ascii=False, indent=2)
             return {"signal": t_type, "mode": "CLOSE_NOW", "tier": target_pips, "accuracy": 96, "report": report}
 
         elif warn_5m:
-            report = (
-                f"SAVDO YOPILISHIGA 5 DAQIQA QOLDI!\n"
-                f"SIGNAL TURI: {target_pips} PIPSLIK {t_type}\n"
-                f"JORIY NATIJA: {pips_text} bo'ldi\n"
-                f"KIRISH: {entry} -> HOZIR: {price}\n"
-                f"YOZMA TAHLIL: M5 shamcha yakunlanmoqda va teskari burilish signali kuchaydi. 5 daqiqa ichida yoping."
-            )
+            report = f"SAVDO YOPILISHIGA 5 DAQIQA QOLDI!\nSIGNAL: {target_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_text} bo'ldi\nKIRISH: {entry} -> HOZIR: {price}"
+            if last_alert != "WARN_5M":
+                send_phone_push("YOPILISHIGA 5 DAQIQA QOLDI!", report, "urgent")
+                active["last_alert"] = "WARN_5M"
+                with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(active, f, ensure_ascii=False, indent=2)
             return {"signal": t_type, "mode": "WARN_5M", "tier": target_pips, "accuracy": 94, "report": report}
 
         elif warn_10m:
-            report = (
-                f"SAVDO YOPILISHIGA 10 DAQIQA QOLDI!\n"
-                f"SIGNAL TURI: {target_pips} PIPSLIK {t_type}\n"
-                f"JORIY NATIJA: {pips_text} bo'ldi\n"
-                f"KIRISH: {entry} -> HOZIR: {price}\n"
-                f"YOZMA TAHLIL: {target_pips} pipslik maqsad zonasiga yaqinlashdi, tezlik susaymoqda. 10 daqiqadan so'ng yopishga tayyorlaning."
-            )
+            report = f"SAVDO YOPILISHIGA 10 DAQIQA QOLDI!\nSIGNAL: {target_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_text} bo'ldi\nKIRISH: {entry} -> HOZIR: {price}"
+            if last_alert != "WARN_10M":
+                send_phone_push("YOPILISHIGA 10 DAQIQA QOLDI!", report, "high")
+                active["last_alert"] = "WARN_10M"
+                with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
+                    json.dump(active, f, ensure_ascii=False, indent=2)
             return {"signal": t_type, "mode": "WARN_10M", "tier": target_pips, "accuracy": 91, "report": report}
 
         else:
-            report = (
-                f"HAR 5 DAQIQALIK NAZORAT: SAVDONI USHLAB TURING (ISHLANG)\n"
-                f"SIGNAL TURI: {target_pips} PIPSLIK {t_type}\n"
-                f"JORIY NATIJA: {pips_text} bo'ldi\n"
-                f"KIRISH: {entry} -> HOZIR: {price}\n"
-                f"{be_note}\n"
-                f"YOZMA TAHLIL: {target_pips} pipslik maqsad sari harakat davom etmoqda."
-            )
+            report = f"5 DAQIQALIK NAZORAT: SAVDONI USHLAB TURING (ISHLANG)\nSIGNAL: {target_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_text} bo'ldi\nKIRISH: {entry} -> HOZIR: {price}\n{be_note}"
+            send_phone_push(f"5 DAQIQALIK HISOBOT ({pips_text})", report, "default")
             return {"signal": t_type, "mode": "HOLD", "tier": target_pips, "accuracy": 90, "report": report}
 
-    # 2. YANGI SIGNAL QIDIRISH (8 QAVATLI FILTR)
     if not (settings.START_HOUR <= now_uz.hour <= settings.END_HOUR):
-        return {
-            "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0,
-            "report": f"HOLAT: SESSIYA KUTILMOQDA (Hozir {now_uz.strftime('%H:%M')})\nJORIY NARX: {price}\nYOZMA TAHLIL: Dastur faqat 12:00 - 23:00 oralig'ida alohida 100, 200, 300, 400 va 500 pipslik signallarni beradi."
-        }
+        return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": f"HOLAT: SESSIYA KUTILMOQDA ({now_uz.strftime('%H:%M')})\nJORIY NARX: {price}\nYOZMA TAHLIL: Dastur 12:00 - 23:00 oralig'ida alohida 100-500 pipslik signallar beradi."}
 
     ema50 = ta.trend.ema_indicator(close_h1, window=50).iloc[-1]
     ema200 = ta.trend.ema_indicator(close_h1, window=200).iloc[-1]
@@ -120,17 +120,11 @@ def run_sniper_engine(balance: float):
     atr = ta.volatility.average_true_range(high_m15, low_m15, close_m15, window=14).iloc[-1]
 
     if adx < 25:
-        return {
-            "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0,
-            "report": f"HOLAT: BOZOR KUCHSIZ (FLET BLOKLANDI)\nJORIY NARX: {price}\nTREND KUCHI (ADX): {round(adx, 1)}\nYOZMA TAHLIL: Soxta signalga tushmaslik uchun bozor kuchayishi kutilmoqda."
-        }
+        return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": f"HOLAT: BOZOR KUCHSIZ (FLET BLOKLANDI)\nJORIY NARX: {price}\nADX: {round(adx, 1)}"}
 
     last_candle_size = abs(float(close_m15.iloc[-1]) - float(open_m15.iloc[-1]))
     if last_candle_size > (atr * 2.2):
-        return {
-            "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0,
-            "report": f"HOLAT: KESKIN SAKRASH ANIQLANDI (HIMOYA FAOL)\nJORIY NARX: {price}\nYOZMA TAHLIL: Anomal shamcha sababli kutish rejimi yoqildi."
-        }
+        return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": f"HOLAT: KESKIN SAKRASH ANIQLANDI (HIMOYA FAOL)\nJORIY NARX: {price}"}
 
     bullish_candle = float(close_m15.iloc[-1]) > float(open_m15.iloc[-1])
     bearish_candle = float(close_m15.iloc[-1]) < float(open_m15.iloc[-1])
@@ -142,50 +136,23 @@ def run_sniper_engine(balance: float):
     if ema50 > ema200 and rsi_m15 < 32 and macd_m15 > 0 and bullish_candle:
         sl = round(price - (settings.STOP_LOSS_PIPS * 0.1), 2)
         tp = round(price + (target_pips * 0.1), 2)
-        
-        trade_data = {"active": True, "type": "BUY", "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips}
+        trade_data = {"active": True, "type": "BUY", "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips, "last_alert": "NEW"}
         with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
             json.dump(trade_data, f, ensure_ascii=False, indent=2)
-
-        report = (
-            f"KELGAN SIGNAL TURI: {tier_title}\n"
-            f"YO'NALISH: KUCHLI BUY (SOTIB OLISH)\n"
-            f"ANIQLIK DARAJASI: 93%\n"
-            f"KIRISH NARXI: {price}\n"
-            f"STOP LOSS (45 pips): {sl}\n"
-            f"ANIQ TAKE PROFIT ({target_pips} pips): {tp}\n"
-            f"TAVSIYA LOT: {lot} lot\n"
-            f"YOZMA TAHLIL: Bozor kuchi (ADX {round(adx, 1)}) va tebranish (ATR {round(atr, 2)}) aynan {target_pips} pipslik harakatga mos keldi. Barcha 8 ta filtr tasdiqladi."
-        )
+        report = f"KELGAN SIGNAL TURI: {tier_title}\nYO'NALISH: KUCHLI BUY\nANIQLIK: 93%\nKIRISH: {price}\nSTOP LOSS: {sl}\nTAKE PROFIT ({target_pips} pips): {tp}\nLOT: {lot} lot"
+        send_phone_push(f"YANGI SIGNAL: {target_pips} PIPSLIK BUY!", report, "urgent")
         return {"signal": "BUY", "mode": "NEW", "tier": target_pips, "accuracy": 93, "report": report}
 
     elif ema50 < ema200 and rsi_m15 > 68 and macd_m15 < 0 and bearish_candle:
         sl = round(price + (settings.STOP_LOSS_PIPS * 0.1), 2)
         tp = round(price - (target_pips * 0.1), 2)
-
-        trade_data = {"active": True, "type": "SELL", "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips}
+        trade_data = {"active": True, "type": "SELL", "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips, "last_alert": "NEW"}
         with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
             json.dump(trade_data, f, ensure_ascii=False, indent=2)
-
-        report = (
-            f"KELGAN SIGNAL TURI: {tier_title}\n"
-            f"YO'NALISH: KUCHLI SELL (SOTISH)\n"
-            f"ANIQLIK DARAJASI: 93%\n"
-            f"KIRISH NARXI: {price}\n"
-            f"STOP LOSS (45 pips): {sl}\n"
-            f"ANIQ TAKE PROFIT ({target_pips} pips): {tp}\n"
-            f"TAVSIYA LOT: {lot} lot\n"
-            f"YOZMA TAHLIL: Bozor kuchi (ADX {round(adx, 1)}) va tebranish (ATR {round(atr, 2)}) aynan {target_pips} pipslik harakatga mos keldi. Barcha 8 ta filtr tasdiqladi."
-        )
+        report = f"KELGAN SIGNAL TURI: {tier_title}\nYO'NALISH: KUCHLI SELL\nANIQLIK: 93%\nKIRISH: {price}\nSTOP LOSS: {sl}\nTAKE PROFIT ({target_pips} pips): {tp}\nLOT: {lot} lot"
+        send_phone_push(f"YANGI SIGNAL: {target_pips} PIPSLIK SELL!", report, "urgent")
         return {"signal": "SELL", "mode": "NEW", "tier": target_pips, "accuracy": 93, "report": report}
 
     direction = "BUY (YUQORIGA)" if ema50 > ema200 else "SELL (PASTGA)"
-    report = (
-        f"HOLAT: ALOHIDA PIPS SIGNALLARI KUZATUVDA\n"
-        f"JORIY NARX: {price}\n"
-        f"KUTILAYOTGAN KUCH: {tier_title}\n"
-        f"ASOSIY TREND: {direction} (ADX: {round(adx, 1)})\n"
-        f"TAYYOR LOT: {lot} lot\n"
-        f"YOZMA TAHLIL: Hozircha 8 ta filtr tasdig'i yakunlanmadi. Tayyor bo'lishi bilan 100, 200, 300, 400 yoki 500 pipslik signal alohida yuboriladi."
-    )
+    report = f"HOLAT: ALOHIDA PIPS SIGNALLARI KUZATUVDA\nJORIY NARX: {price}\nKUTILAYOTGAN KUCH: {tier_title}\nASOSIY TREND: {direction} (ADX: {round(adx, 1)})\nTAYYOR LOT: {lot} lot"
     return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": report}
