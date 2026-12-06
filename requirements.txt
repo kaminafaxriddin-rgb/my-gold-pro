@@ -1,7 +1,5 @@
 fastapi
 uvicorn
-yfinance
-pandas
-ta
-pytz
-requests
+google-genai
+pillow
+python-multipart
