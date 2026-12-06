@@ -204,3 +204,67 @@ function colorize(t){
 async function sendShot(){
   const out=document.getElementById("shot-output"),card=document.getElementById("shot-card"),btn=document.getElementById("btn-analyze");
   if(!compressedBlob){out.innerText="Iltimos, avval skrinshot tanlang!";return;}
+  const fd=new FormData();
+  fd.append("pin",userPin);
+  fd.append("file",compressedBlob,"chart.jpg");
+  btn.disabled=true;btn.innerText="XM SNAYPER TEKSHIRMOQDA...";
+  card.className="card shot-result";
+  out.innerText="Shamchalar, XM spredi va savdo vaqti tahlil qilinmoqda...";
+  try{
+    const r=await fetch("/api/analyze-shot",{method:"POST",body:fd});
+    const d=await r.json();
+    rawShotText=d.report;
+    out.innerHTML=colorize(rawShotText);
+    if(rawShotText.includes("BUY")){card.className="card shot-buy";playAlarm(950);}
+    else if(rawShotText.includes("SELL")){card.className="card shot-sell";playAlarm(950);}
+  }catch(e){
+    out.innerText="Xatolik yuz berdi: "+e.message;
+  }finally{
+    btn.disabled=false;btn.innerText="SNAYPER TAHLIL QILISH";
+  }
+}
+
+function copyShot(){
+  const txt=rawShotText||document.getElementById("shot-output").innerText;
+  navigator.clipboard.writeText(txt);
+  const b=document.getElementById("copy-btn");
+  b.innerText="✅ Nusxalandi";
+  setTimeout(()=>{b.innerText="📋 Nusxalash"},2000);
+}
+
+async function fetchData(first=false){
+  try{
+    const r=await fetch('/api/data?pin='+encodeURIComponent(userPin));
+    if(r.status===401){
+      document.getElementById('login-err').style.color="#f85149";
+      document.getElementById('login-err').innerText="Parol noto'g'ri!";
+      return;
+    }
+    const d=await r.json();
+    userRole=d.role;
+    if(first){
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      setInterval(fetchData,15000);
+    }
+    const c=d.current,s=document.getElementById('status-box'),cb=document.getElementById('close-btn');
+    document.getElementById('tab-live').innerText=c.report;
+    const now=Date.now();
+    if(c.mode==="NEW"){s.className="card status-hold";s.innerText=c.tier+" PIPSLIK "+c.signal+" SIGNALI! ("+c.accuracy+"%)";if(userRole==="ADMIN")cb.classList.remove('hidden');if(lastMode!=="NEW")playAlarm(950);last5Min=now}
+    else if(c.mode==="WARN_10M"){s.className="card status-warn10";s.innerText="YOPILISHIGA 10 DAQIQA QOLDI!";if(userRole==="ADMIN")cb.classList.remove('hidden');if(lastMode!=="WARN_10M")playAlarm(780)}
+    else if(c.mode==="WARN_5M"){s.className="card status-close";s.innerText="YOPILISHIGA 5 DAQIQA QOLDI!";if(userRole==="ADMIN")cb.classList.remove('hidden');if(lastMode!=="WARN_5M")playAlarm(1050)}
+    else if(c.mode==="CLOSE_NOW"){s.className="card status-close";s.innerText="SAVDONI HOZIROQ YOPING!";if(userRole==="ADMIN")cb.classList.remove('hidden');if(lastMode!=="CLOSE_NOW")playAlarm(1250)}
+    else if(c.mode==="HOLD"){s.className="card status-hold";s.innerText="SAVDO DAVOM ETMOQDA — ISHLANG";if(userRole==="ADMIN")cb.classList.remove('hidden');if(now-last5Min>=300000){playAlarm(700);last5Min=now}}
+    else{s.className="card status-wait";s.innerText="8 QAVATLI FILTR KUZATUVDA...";cb.classList.add('hidden')}
+    lastMode=c.mode;
+    if(d.history.length>0)document.getElementById('tab-hist').innerHTML=d.history.map(i=>'<div style="border-bottom:1px solid #30363d;padding-bottom:10px;margin-bottom:10px"><div style="color:#8b949e;font-size:13px">'+i.time+' - '+i.type+'</div><div class="report">'+i.report+'</div></div>').join("");
+  }catch(e){
+    document.getElementById('login-err').style.color="#f85149";
+    document.getElementById('login-err').innerText="Server xatosi: "+e.message;
+  }
+}
+</script></body></html>"""
+
+@app.get("/", response_class=HTMLResponse)
+def main_ui():
+    return HTML_PAGE
