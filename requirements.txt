@@ -3,3 +3,6 @@ uvicorn
 google-genai
 pillow
 python-multipart
+yfinance
+pandas
+requests
