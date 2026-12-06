@@ -11,20 +11,21 @@ app = FastAPI()
 ai_client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 SNIPER_PROMPT = """
-Sen XM brokerida Oltin (XAUUSD) bo'yicha professional snayper tahlilchisan.
-Yuklangan grafik skrinshotini chuqur tahlil qil.
+Sen XM brokerida professional snayper treyder va texnik tahlilchisan.
+Yuklangan grafik skrinshotini (XAUUSD oltin, BTCUSD bitkoin yoki valyuta juftligi ekanligini rasmning yuqori chap burchagidan o'zing aniqla) chuqur tahlil qil.
 
 QOIDALAR:
 1. Faqat eng kuchli, aniq (Snayper) va yuqori ehtimolli signal (80% dan yuqori) bo'lsagina savdo ber. Agar bozor noaniq yoki xavfli bo'lsa, "SIGNAL TURI: SIGNAL YO'Q (KUTISH)" deb yoz.
 2. XM brokeri spredini hisobga olib, Stop Loss (SL) ni xavfsiz joyga qo'y.
 3. Javobni FAQAT oddiy yozma matn (plain text) ko'rinishida ber (hech qanday *, #, jadval yoki murakkab belgilar ishlatma).
-4. Har bir pip nishonini alohida qatorda aniq narxlar bilan yoz (100 dan 500 pipgacha).
+4. Har bir pip/punkt nishonini alohida qatorda aniq narxlar bilan yoz (100 dan 500 pipgacha).
 5. Grafikdagi shamchalar va vaqt shkalasiga qarab, aynan QACHON (O'zbekiston vaqti bilan soat nechilarda) va QAYSI TAYMFREYMDAGI (masalan: M15, H1) shamcha yopilganda kuchli savdo kelishini aniq yoz.
 
 ANIQ SHABLON:
+AKTIV VA TAYMFREYM: (Masalan: XAUUSD / BTCUSD - M15 grafigi)
 SIGNAL TURI: (BUY yoki SELL yoki KUTISH)
 ANIQLIK DARAJASI: (Masalan: 89% - ULTRA SNAYPER)
-QAYSI TAYMFREYM VA VAQT: (Masalan: M15 grafigi | O'zbekiston vaqti bilan 19:30 - 20:15 oralig'ida)
+SAVDO KELISH VAQTI: (Masalan: O'zbekiston vaqti bilan 19:45 - 20:30 oralig'ida, Amerika sessiyasida)
 KIRISH NUQTASI (Entry): (Aniq narx)
 STOP LOSS (SL): (XM spredi hisobga olingan aniq narx)
 
@@ -68,10 +69,12 @@ async def analyze_shot(pin: str = Form(...), file: UploadFile = File(...)):
         contents = await file.read()
         img = Image.open(io.BytesIO(contents))
         response = ai_client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=[img, SNIPER_PROMPT]
         )
-        return {"status": "ok", "report": response.text}
+        report_text = response.text
+        database.save_signal("SKRINSHOT TAHLIL", report_text)
+        return {"status": "ok", "report": report_text}
     except Exception as e:
         return {"status": "error", "report": f"Tahlilda xatolik: {str(e)}"}
 
@@ -190,11 +193,12 @@ function prepImage(e){
 
 function colorize(t){
   return t
+    .replace(/(AKTIV VA TAYMFREYM:.*)/g,'<span class="c-gold">$1</span>')
     .replace(/(SIGNAL TURI:.*BUY.*)/g,'<span class="c-buy">$1</span>')
     .replace(/(SIGNAL TURI:.*SELL.*)/g,'<span class="c-sell">$1</span>')
     .replace(/(SIGNAL TURI:.*KUTISH.*)/g,'<span class="c-gold">$1</span>')
     .replace(/(ANIQLIK DARAJASI:.*)/g,'<span class="c-gold">$1</span>')
-    .replace(/(QAYSI TAYMFREYM VA VAQT:.*)/g,'<span class="c-gold">$1</span>')
+    .replace(/(SAVDO KELISH VAQTI:.*)/g,'<span class="c-gold">$1</span>')
     .replace(/(KIRISH NUQTASI.*)/g,'<span class="c-gold">$1</span>')
     .replace(/(STOP LOSS.*)/g,'<span class="c-sl">$1</span>')
     .replace(/(100 PIPS:.*|200 PIPS:.*|300 PIPS:.*|400 PIPS:.*|500 PIPS:.*)/g,'<span class="c-tp">$1</span>')
@@ -217,6 +221,7 @@ async function sendShot(){
     out.innerHTML=colorize(rawShotText);
     if(rawShotText.includes("BUY")){card.className="card shot-buy";playAlarm(950);}
     else if(rawShotText.includes("SELL")){card.className="card shot-sell";playAlarm(950);}
+    fetchData();
   }catch(e){
     out.innerText="Xatolik yuz berdi: "+e.message;
   }finally{
