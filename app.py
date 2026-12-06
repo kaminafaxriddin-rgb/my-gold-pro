@@ -18,7 +18,7 @@ QOIDALAR:
 1. Faqat eng kuchli, aniq (Snayper) va yuqori ehtimolli signal (80% dan yuqori) bo'lsagina darhol savdo ber. Agar bozor noaniq bo'lsa, "SIGNAL TURI: KUTISH" deb yoz, LEKIN hech qachon "Aniqlanmagan" deb yozma — uning o'rniga aynan qaysi narxdan tepada BUY va qaysi narxdan pastda SELL ochish kerakligini (kutilayotgan kirish chegaralarini) aniq raqamlar bilan ko'rsat!
 2. XM brokeri spredini hisobga olib, Stop Loss (SL) ni xavfsiz joyga qo'y.
 3. Javobni FAQAT oddiy yozma matn (plain text) ko'rinishida ber (hech qanday *, #, jadval yoki murakkab belgilar ishlatma).
-4. Har bir pip/punkt nishonini alohida qatorda aniq narxlar bilan yoz (100 dan 700 pipgacha).
+4. XM platformasida 1.00 dollar o'zgarish = 100 pips qoidasi asosida hisobla va har bir pip nishonini alohida qatorda aniq narxlar bilan yoz (300 dan 2000 pipgacha).
 5. Grafikdagi shamchalar va vaqt shkalasiga qarab, aynan QACHON (O'zbekiston vaqti bilan soat nechilarda) va QAYSI TAYMFREYMDAGI (masalan: M15, H1) shamcha yopilganda kuchli savdo kelishini aniq yoz.
 
 ANIQ SHABLON:
@@ -30,15 +30,14 @@ KIRISH NUQTASI (Entry): (Aniq narx yoki KUTISH bo'lsa: BUY uchun [narx] dan tepa
 STOP LOSS (SL): (XM spredi hisobga olingan aniq narx)
 
 NISHONLAR (TAKE PROFIT):
-100 PIPS: (Aniq narx)
-200 PIPS: (Aniq narx)
 300 PIPS: (Aniq narx)
-400 PIPS: (Aniq narx)
 500 PIPS: (Aniq narx)
-700 PIPS: (Aniq narx)
+1000 PIPS: (Aniq narx)
+1500 PIPS: (Aniq narx)
+2000 PIPS: (Aniq narx)
 
 YOZMA TAHLIL VA SAVDO VAQTI:
-(Qachon va qaysi daraja buzilganda savdo kelishi, bitimni taxminan necha daqiqa yoki soatda yopish kerakligi haqida aniq o'zbekcha tushuntirish).
+(1. Narx maksimal QANCHAGACHA ko'tarilishi yoki tushishi kutilayotganini — aniq narx va jami necha pip harakat bo'lishini eng boshida raqamlar bilan yoz; 2. Qachon va qaysi daraja buzilganda savdo kelishi, bitimni taxminan necha daqiqa yoki soatda yopish kerakligi haqida aniq o'zbekcha tushuntirish).
 """
 
 @app.get("/api/data")
@@ -101,7 +100,7 @@ button{width:100%;padding:12px;border-radius:8px;border:none;background:#ffd700;
 </style></head><body>
 
 <div id="app-screen">
-<div class="card header">XM GOLD PRO (100 - 700 PIPS)</div>
+<div class="card header">XM GOLD PRO (300 - 2000 PIPS)</div>
 <div id="status-box" class="card status-wait">YUKLANMOQDA...</div>
 <button id="close-btn" class="btn-danger hidden" style="margin-bottom:14px" onclick="finishTrade()">SAVDONI YOPDIM</button>
 
@@ -178,7 +177,7 @@ function colorize(t){
     .replace(/(SAVDO KELISH VAQTI:.*)/g,'<span class="c-gold">$1</span>')
     .replace(/(KIRISH NUQTASI.*)/g,'<span class="c-gold">$1</span>')
     .replace(/(STOP LOSS.*)/g,'<span class="c-sl">$1</span>')
-    .replace(/(100 PIPS:.*|200 PIPS:.*|300 PIPS:.*|400 PIPS:.*|500 PIPS:.*|700 PIPS:.*)/g,'<span class="c-tp">$1</span>')
+    .replace(/(300 PIPS:.*|500 PIPS:.*|1000 PIPS:.*|1500 PIPS:.*|2000 PIPS:.*)/g,'<span class="c-tp">$1</span>')
     .replace(/(NISHONLAR \(TAKE PROFIT\):|YOZMA TAHLIL VA SAVDO VAQTI:)/g,'<span class="c-gold">$1</span>');
 }
 
@@ -189,7 +188,7 @@ async function sendShot(){
   fd.append("file",compressedBlob,"chart.jpg");
   btn.disabled=true;btn.innerText="XM SNAYPER TEKSHIRMOQDA...";
   card.className="card shot-result";
-  out.innerText="Shamchalar, XM spredi va savdo vaqti tahlil qilinmoqda...";
+  out.innerText="Shamchalar, XM spredi va maksimal narx nishonlari tahlil qilinmoqda...";
   try{
     const r=await fetch("/api/analyze-shot",{method:"POST",body:fd});
     const d=await r.json();
