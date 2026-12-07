@@ -53,34 +53,33 @@ def get_live_spot_candles():
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
 def detect_signal_tier(adx_val: float, atr_val: float):
-    if adx_val >= 45 or atr_val >= 4.2: return 500, "500 PIPSLIK ULTRA SNAYPER SIGNAL"
-    if adx_val >= 38 or atr_val >= 3.4: return 400, "400 PIPSLIK SUPER IMPULS SIGNAL"
-    if adx_val >= 32 or atr_val >= 2.6: return 300, "300 PIPSLIK KUCHLI TREND SIGNAL"
-    if adx_val >= 27 or atr_val >= 2.0: return 200, "200 PIPSLIK KUNLIK IMPULS SIGNAL"
-    return 100, "100 PIPSLIK ANIQ SNAYPER SIGNAL"
+    if adx_val >= 40 or atr_val >= 3.8: return 500, "500 PIPSLIK ULTRA SNAYPER SIGNAL"
+    if adx_val >= 34 or atr_val >= 3.0: return 400, "400 PIPSLIK SUPER IMPULS SIGNAL"
+    if adx_val >= 28 or atr_val >= 2.3: return 300, "300 PIPSLIK KUCHLI TREND SIGNAL"
+    return 200, "200 PIPSLIK KUCHLI IMPULS SIGNAL"
 
 def build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz, passed):
     up = ema50 > ema200
     trend = "YUQORIGA (BUY)" if up else "PASTGA (SELL)"
-    power = "KUCHLI TREND" if adx >= 25 else ("O'RTACHA HARAKAT" if adx >= 20 else "KUCHSIZ (FLET)")
+    power = "KUCHLI TREND" if adx >= 25 else ("O'RTACHA HARAKAT" if adx >= 21 else "KUCHSIZ (FLET)")
     rsi_state = "Haddan tashqari sotib olingan" if rsi_m15 > 70 else ("Haddan tashqari sotilgan" if rsi_m15 < 30 else "Qulay zona")
-    exp_pips = max(100, int(round(atr * 16, -1)))
+    exp_pips = max(200, int(round(atr * 18, -1)))
     if up:
         b_ent, s_ent = round(price + 0.60, 2), round(price - 3.00, 2)
         sl_est = round(b_ent - (settings.STOP_LOSS_PIPS * 0.1), 2)
-        tp1, tp2, tp3, tp4, tp5 = round(b_ent+10,2), round(b_ent+20,2), round(b_ent+30,2), round(b_ent+40,2), round(b_ent+50,2)
-        summary = f"Oltin o'sish trendida. Narx {b_ent} dan o'tsa, ~{exp_pips} pipsgacha ko'tarilish kutilmoqda."
+        tp1, tp2, tp3, tp4 = round(b_ent+20,2), round(b_ent+30,2), round(b_ent+40,2), round(b_ent+50,2)
+        summary = f"Oltin kuchli o'sish trendida. Narx {b_ent} dan o'tsa, ~{exp_pips} pipsgacha ko'tarilish kutilmoqda."
     else:
         s_ent, b_ent = round(price - 0.60, 2), round(price + 3.00, 2)
         sl_est = round(s_ent + (settings.STOP_LOSS_PIPS * 0.1), 2)
-        tp1, tp2, tp3, tp4, tp5 = round(s_ent-10,2), round(s_ent-20,2), round(s_ent-30,2), round(s_ent-40,2), round(s_ent-50,2)
-        summary = f"Oltin tushish trendida. Narx {s_ent} dan tushsa, ~{exp_pips} pipsgacha pasayish kutilmoqda."
+        tp1, tp2, tp3, tp4 = round(s_ent-20,2), round(s_ent-30,2), round(s_ent-40,2), round(s_ent-50,2)
+        summary = f"Oltin kuchli tushish trendida. Narx {s_ent} dan tushsa, ~{exp_pips} pipsgacha pasayish kutilmoqda."
     return (
         f"VAQT (TOSHKENT): {now_uz.strftime('%H:%M')}\nJORIY SPOT NARX (XM): {price}\n8 QAVATLI FILTR: {passed}/8 TASDIQ\n"
         f"ASOSIY YO'NALISH: {trend}\nBOZOR KUCHI: {power} (ADX: {round(adx, 1)})\nRSI ({round(rsi_m15, 1)}): {rsi_state}\n"
         f"KUTILAYOTGAN HARAKAT: ~{exp_pips} PIPS\nTAVSIYA LOT: {lot} lot\n\n"
-        f"KIRISH CHEGARALARI:\nBUY: {b_ent} dan tepada\nSELL: {s_ent} dan pastda\nSTOP LOSS: {sl_est}\n\n"
-        f"NISHONLAR (TP):\n100 PIPS: {tp1}\n200 PIPS: {tp2}\n300 PIPS: {tp3}\n400 PIPS: {tp4}\n500 PIPS: {tp5}\n\nXULOSA:\n{summary}"
+        f"KIRISH CHEGARALARI:\nBUY: {b_ent} dan tepada\nSELL: {s_ent} dan pastda\nSTOP LOSS (60 pips): {sl_est}\n\n"
+        f"NISHONLAR (TP):\n200 PIPS: {tp1}\n300 PIPS: {tp2}\n400 PIPS: {tp3}\n500 PIPS: {tp4}\n\nXULOSA:\n{summary}"
     )
 
 def run_sniper_engine(balance: float):
@@ -103,8 +102,8 @@ def run_sniper_engine(balance: float):
     c_high, c_low = float(df_m15['High'].iloc[-1]), float(df_m15['Low'].iloc[-1])
     body, is_up = abs(c_close - c_open), ema50 > ema200
     passed = sum([
-        True, (is_up and price > ema20_m15) or (not is_up and price < ema20_m15), adx >= 24, body <= (atr * 2.3),
-        (body / max(0.01, c_high - c_low)) >= 0.45, (is_up and 32 <= rsi_m15 <= 52) or (not is_up and 48 <= rsi_m15 <= 68),
+        True, (is_up and price > ema20_m15) or (not is_up and price < ema20_m15), adx >= 23, body <= (atr * 2.5),
+        (body / max(0.01, c_high - c_low)) >= 0.45, (is_up and 32 <= rsi_m15 <= 54) or (not is_up and 46 <= rsi_m15 <= 68),
         (is_up and macd_m15 > 0 and macd_m5 > 0) or (not is_up and macd_m15 < 0 and macd_m5 < 0),
         (is_up and c_close > c_open) or (not is_up and c_close < c_open)
     ])
@@ -112,18 +111,18 @@ def run_sniper_engine(balance: float):
     written_text = build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz, passed)
     active = database.get_active_trade()
     if active:
-        entry, t_type, target_pips, target_tp = active["entry"], active["type"], active.get("target_pips", 100), active["tp1"]
+        entry, t_type, target_pips, target_tp = active["entry"], active["type"], active.get("target_pips", 200), active["tp1"]
         last_alert = active.get("last_alert", "")
         if t_type == "BUY":
             pips_diff, dist = round((price - entry) * 10, 1), round((target_tp - price) * 10, 1)
-            w10, w5 = (rsi_m5 > 68 and macd_m5 < 0.3) or (0 < dist <= 45), (rsi_m5 > 74 and macd_m5 < 0) or (0 < dist <= 20)
+            w10, w5 = (rsi_m5 > 68 and macd_m5 < 0.3) or (0 < dist <= 50), (rsi_m5 > 74 and macd_m5 < 0) or (0 < dist <= 25)
             c_now = price >= target_tp or price <= active["sl"] or rsi_m5 > 80
         else:
             pips_diff, dist = round((entry - price) * 10, 1), round((price - target_tp) * 10, 1)
-            w10, w5 = (rsi_m5 < 32 and macd_m5 > -0.3) or (0 < dist <= 45), (rsi_m5 < 26 and macd_m5 > 0) or (0 < dist <= 20)
+            w10, w5 = (rsi_m5 < 32 and macd_m5 > -0.3) or (0 < dist <= 50), (rsi_m5 < 26 and macd_m5 > 0) or (0 < dist <= 25)
             c_now = price <= target_tp or price >= active["sl"] or rsi_m5 < 20
         pips_txt = f"+{pips_diff} pips FOYDA" if pips_diff >= 0 else f"{pips_diff} pips ZARAR"
-        be_note = "ESLATMA: +80 pipsdan oshdi, SL ni kirish narxiga suring!" if pips_diff >= 80 else ""
+        be_note = "ESLATMA: +100 pipsdan oshdi, SL ni kirish narxiga suring!" if pips_diff >= 100 else ""
         for flag, mode_name, title_msg, acc, prio in [(c_now, "CLOSE_NOW", "SAVDONI HOZIROQ YOPING!", 96, "urgent"), (w5, "WARN_5M", "YOPILISHIGA 5 DAQIQA QOLDI!", 94, "urgent"), (w10, "WARN_10M", "YOPILISHIGA 10 DAQIQA QOLDI!", 91, "high")]:
             if flag:
                 rep = f"{title_msg}\nSIGNAL: {target_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_txt}\nKIRISH: {entry} -> HOZIR: {price}"
@@ -135,7 +134,7 @@ def run_sniper_engine(balance: float):
         rep = f"5 DAQIQALIK NAZORAT: SAVDONI USHLAB TURING\nSIGNAL: {target_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_txt}\nKIRISH: {entry} -> HOZIR: {price}\n{be_note}"
         return {"signal": t_type, "mode": "HOLD", "tier": target_pips, "accuracy": 90, "report": rep, "written": written_text}
     target_pips, tier_title = detect_signal_tier(adx, atr)
-    acc_score = min(97, 82 + int(adx // 4))
+    acc_score = min(97, 84 + int(adx // 4))
     if passed == 8:
         sig = "BUY" if is_up else "SELL"
         sl = round(price - (settings.STOP_LOSS_PIPS * 0.1), 2) if is_up else round(price + (settings.STOP_LOSS_PIPS * 0.1), 2)
