@@ -1,6 +1,9 @@
 import os
 import io
-from fastapi import FastAPI, HTTPException, UploadFile, File
+import threading
+import time
+import requests
+from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import HTMLResponse
 from google import genai
 from PIL import Image
@@ -9,6 +12,19 @@ import strategy, database
 app = FastAPI()
 
 ai_client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+
+def keep_alive_worker():
+    while True:
+        time.sleep(600)
+        try:
+            strategy.run_sniper_engine(1000.0)
+            app_url = os.environ.get("RENDER_EXTERNAL_URL")
+            if app_url:
+                requests.get(app_url, timeout=10)
+        except:
+            pass
+
+threading.Thread(target=keep_alive_worker, daemon=True).start()
 
 SNIPER_PROMPT = """
 Sen XM brokerida professional snayper treyder va texnik tahlilchisan.
@@ -81,8 +97,8 @@ body{background:#0b0e14;color:#f0f6fc;font-family:-apple-system,sans-serif;margi
 button{width:100%;padding:12px;border-radius:8px;border:none;background:#ffd700;color:#000;font-weight:bold;font-size:15px;cursor:pointer;margin-top:10px}
 .btn-danger{background:#da3633;color:#fff}
 .btn-green{background:linear-gradient(90deg,#0ecb81,#02b570);color:#000;font-weight:800}
-.nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
-.nav button{background:#21262d;color:#c9d1d9;margin-top:0;font-size:11px;padding:10px 4px}
+.nav{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:14px}
+.nav button{background:#21262d;color:#c9d1d9;margin-top:0;font-size:10px;padding:10px 2px}
 .nav button.active{background:#ffd700;color:#000}
 .report{white-space:pre-line;line-height:1.65;font-size:14px}
 .hidden{display:none}
@@ -100,18 +116,27 @@ button{width:100%;padding:12px;border-radius:8px;border:none;background:#ffd700;
 </style></head><body>
 
 <div id="app-screen">
-<div class="card header">XM GOLD PRO (300 - 2000 PIPS)</div>
+<div class="card header">XM GOLD PRO (100 - 2000 PIPS)</div>
 <div id="status-box" class="card status-wait">YUKLANMOQDA...</div>
 <button id="close-btn" class="btn-danger hidden" style="margin-bottom:14px" onclick="finishTrade()">SAVDONI YOPDIM</button>
 
 <div class="nav">
-<button id="btn-live" class="active" onclick="showTab('live')">JONLI TAHLIL</button>
+<button id="btn-live" class="active" onclick="showTab('live')">JONLI</button>
+<button id="btn-written" onclick="showTab('written')">YOZMA TAHLIL</button>
 <button id="btn-shot" onclick="showTab('shot')">SKRINSHOT</button>
 <button id="btn-hist" onclick="showTab('hist')">TARIX</button>
 <button onclick="playAlarm(880)">OVOZ</button>
 </div>
 
 <div id="tab-live" class="card report">Yuklanmoqda...</div>
+
+<div id="tab-written" class="card hidden">
+  <div style="margin-bottom:10px;overflow:hidden">
+    <span style="color:#ffd700;font-size:13px;font-weight:bold">OLTIN YOZMA ANALIZ (XM)</span>
+    <button class="copy-btn" id="copy-written-btn" onclick="copyWritten()">📋 Nusxalash</button>
+  </div>
+  <div id="written-output" class="report">Tahlil yuklanmoqda...</div>
+</div>
 
 <div id="tab-shot" class="hidden">
   <div class="card">
@@ -135,12 +160,12 @@ button{width:100%;padding:12px;border-radius:8px;border:none;background:#ffd700;
 </div>
 
 <script>
-let lastMode="",last5Min=0,compressedBlob=null,rawShotText="";
+let lastMode="",last5Min=0,compressedBlob=null,rawShotText="",rawWrittenText="";
 
 function playAlarm(f=880){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.type='triangle';o.frequency.setValueAtTime(f,c.currentTime);o.connect(c.destination);o.start();o.stop(c.currentTime+0.8)}catch(e){}}
 
 function showTab(t){
-  ['live','shot','hist'].forEach(x=>{
+  ['live','written','shot','hist'].forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('hidden',x!==t);
     document.getElementById('btn-'+x).classList.toggle('active',x===t);
   });
@@ -212,12 +237,24 @@ function copyShot(){
   setTimeout(()=>{b.innerText="📋 Nusxalash"},2000);
 }
 
+function copyWritten(){
+  const txt=rawWrittenText||document.getElementById("written-output").innerText;
+  navigator.clipboard.writeText(txt);
+  const b=document.getElementById("copy-written-btn");
+  b.innerText="✅ Nusxalandi";
+  setTimeout(()=>{b.innerText="📋 Nusxalash"},2000);
+}
+
 async function fetchData(){
   try{
     const r=await fetch('/api/data');
     const d=await r.json();
     const c=d.current,s=document.getElementById('status-box'),cb=document.getElementById('close-btn');
     document.getElementById('tab-live').innerText=c.report;
+    if(c.written){
+      rawWrittenText=c.written;
+      document.getElementById('written-output').innerText=c.written;
+    }
     const now=Date.now();
     if(c.mode==="NEW"){s.className="card status-hold";s.innerText=c.tier+" PIPSLIK "+c.signal+" SIGNALI! ("+c.accuracy+"%)";cb.classList.remove('hidden');if(lastMode!=="NEW")playAlarm(950);last5Min=now}
     else if(c.mode==="WARN_10M"){s.className="card status-warn10";s.innerText="YOPILISHIGA 10 DAQIQA QOLDI!";cb.classList.remove('hidden');if(lastMode!=="WARN_10M")playAlarm(780)}
