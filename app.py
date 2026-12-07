@@ -84,7 +84,15 @@ async def analyze_shot(file: UploadFile = File(...)):
     contents = await file.read()
     img = Image.open(io.BytesIO(contents))
     last_err = ""
-    for model_name in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.8-flash-lite"]:
+    candidates = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
+    try:
+        for m in ai_client.models.list():
+            m_name = m.name.replace("models/", "")
+            if "gemini" in m_name and "flash" in m_name and m_name not in candidates:
+                candidates.append(m_name)
+    except:
+        pass
+    for model_name in candidates:
         try:
             response = ai_client.models.generate_content(model=model_name, contents=[img, SNIPER_PROMPT])
             report_text = response.text
