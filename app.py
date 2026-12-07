@@ -25,7 +25,7 @@ Sen XM brokerida professional snayper treyder va texnik tahlilchisan.
 Yuklangan grafik skrinshotini (XAUUSD oltin, BTCUSD bitkoin yoki valyuta juftligi ekanligini rasmning yuqori chap burchagidan o'zing aniqla) chuqur tahlil qil.
 
 QOIDALAR:
-1. Faqat eng kuchli, aniq (Snayper) va yuqori ehtimolli signal (80% dan yuqori) bo'lsagina darhol savdo ber. Agar bozor noaniq bo'lsa, "SIGNAL TURI: KUTISH" deb yoz, LEKIN hech qachon "Aniqlanmagan" deb yozma — uning o'rniga aynan qaysi narxdan tepada BUY va qaysi narxdan pastda SELL ochish kerakligini aniq raqamlar bilan ko'rsat!
+1. Faqat eng kuchli, aniq (Snayper) va yuqori ehtimolli signal (80% dan yuqori) bo'lsagina darhol savdo ber. Agar bozor noaniq bo'lsa, "SIGNAL TURI: KUTISH" deb yoz, LEKIN hech qachon "Aniqlanmagan" deb yozma — uning o'rniga aynan qaysi narxdan tepada BUY va qaysi narxdan pastda SELL ochish kerakligini (kutilayotgan kirish chegaralarini) aniq raqamlar bilan ko'rsat!
 2. XM brokeri spredini hisobga olib, Stop Loss (SL) ni xavfsiz joyga qo'y (kamida 50-60 pips).
 3. Javobni FAQAT oddiy yozma matn (plain text) ko'rinishida ber (hech qanday *, #, jadval yoki murakkab belgilar ishlatma).
 4. XM platformasida 1.00 dollar o'zgarish = 100 pips qoidasi asosida hisobla va har bir pip nishonini alohida qatorda aniq narxlar bilan yoz (200 dan 2000 pipgacha).
@@ -84,7 +84,7 @@ async def analyze_shot(file: UploadFile = File(...)):
     contents = await file.read()
     img = Image.open(io.BytesIO(contents))
     last_err = ""
-    for model_name in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]:
+    for model_name in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.8-flash-lite"]:
         try:
             response = ai_client.models.generate_content(model=model_name, contents=[img, SNIPER_PROMPT])
             report_text = response.text
@@ -181,7 +181,7 @@ button{width:100%;padding:12px;border-radius:8px;border:none;background:#ffd700;
 </div>
 
 <script>
-let lastMode="",last5Min=0,compressedBlob=null,chart=null,candleSeries=null,emaSeries=null,lines=[];
+let lastMode="",last5Min=0,compressedBlob=null,chart=null,candleSeries=null,emaSeries=null,lines=new Array();
 
 (function loadChartLib(){
   const s=document.createElement('script');
@@ -200,7 +200,7 @@ function initChart(){
 
 function drawLevels(c){
   if(!candleSeries)return;
-  lines.forEach(l=>candleSeries.removePriceLine(l));lines=[];
+  lines.forEach(l=>candleSeries.removePriceLine(l));lines=new Array();
   if(c.ema&&c.ema.length>0&&emaSeries)emaSeries.setData(c.ema);
   if(c.candles&&c.candles.length>0){
     candleSeries.setData(c.candles);
@@ -213,11 +213,11 @@ function drawLevels(c){
       lines.push(candleSeries.createPriceLine({price:ent,color:'#ffd700',lineWidth:2,title:'KIRISH'}));
       lines.push(candleSeries.createPriceLine({price:sl,color:'#f6465d',lineWidth:2,lineStyle:2,title:'STOP LOSS'}));
       lines.push(candleSeries.createPriceLine({price:tp,color:'#0ecb81',lineWidth:2,title:'TAKE PROFIT'}));
-      candleSeries.setMarkers([{time:last.time,position:isB?'belowBar':'aboveBar',color:isB?'#0ecb81':'#f6465d',shape:isB?'arrowUp':'arrowDown',text:c.signal+' BOS!'}]);
+      candleSeries.setMarkers(new Array({time:last.time,position:isB?'belowBar':'aboveBar',color:isB?'#0ecb81':'#f6465d',shape:isB?'arrowUp':'arrowDown',text:c.signal+' BOS!'}));
     }else if(c.b_ent&&c.s_ent){
       lines.push(candleSeries.createPriceLine({price:c.b_ent,color:'#0ecb81',lineWidth:1,lineStyle:2,title:'BUY ZONA'}));
       lines.push(candleSeries.createPriceLine({price:c.s_ent,color:'#f6465d',lineWidth:1,lineStyle:2,title:'SELL ZONA'}));
-      candleSeries.setMarkers([]);
+      candleSeries.setMarkers(new Array());
     }
   }
 }
@@ -225,7 +225,7 @@ function drawLevels(c){
 function playAlarm(f=880){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.type='triangle';o.frequency.setValueAtTime(f,c.currentTime);o.connect(c.destination);o.start();o.stop(c.currentTime+0.8)}catch(e){}}
 
 function showTab(t){
-  ['live','written','shot','hist'].forEach(x=>{
+  new Array('live','written','shot','hist').forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('hidden',x!==t);
     document.getElementById('btn-'+x).classList.toggle('active',x===t);
   });
@@ -234,7 +234,7 @@ function showTab(t){
 async function finishTrade(){await fetch('/api/close',{method:'POST'});lastMode="";fetchData()}
 
 function prepImage(e){
-  const f=e.target.files[0];if(!f)return;
+  const f=e.target.files.item(0);if(!f)return;
   const r=new FileReader();
   r.onload=function(ev){
     const img=new Image();
@@ -272,7 +272,7 @@ async function startShotTracking(){
   const slM=txt.match(/STOP LOSS.*?(\d+\.\d+)/i);
   const tpM=txt.match(/200 PIPS.*?(\d+\.\d+)/i)||txt.match(/300 PIPS.*?(\d+\.\d+)/i);
   if(!entM||!tpM){alert("Aniq kirish/chiqish narxlari topilmadi (KUTISH rejimi).");return;}
-  await fetch("/api/track-shot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:sig,entry:entM[1],sl:slM?slM[1]:0,tp:tpM[1],pips:200})});
+  await fetch("/api/track-shot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:sig,entry:entM.at(1),sl:slM?slM.at(1):0,tp:tpM.at(1),pips:200})});
   playAlarm(950);fetchData();
 }
 
