@@ -298,11 +298,15 @@ async function sendShot(){
 async function startShotTracking(){
   const txt=document.getElementById("shot-output").innerText;
   const sig=txt.includes("SELL")?"SELL":"BUY";
+  const isB=sig==="BUY";
+  const curP=parseFloat(document.getElementById("ui-price").innerText)||3758.0;
   const entM=txt.match(/KIRISH NUQTASI.*?(\d+\.\d+)/i);
   const slM=txt.match(/STOP LOSS.*?(\d+\.\d+)/i);
   const tpM=txt.match(/200 PIPS.*?(\d+\.\d+)/i)||txt.match(/300 PIPS.*?(\d+\.\d+)/i);
-  if(!entM||!tpM){alert("Aniq kirish/chiqish narxlari topilmadi (KUTISH rejimi).");return;}
-  await fetch("/api/track-shot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:sig,entry:entM.at(1),sl:slM?slM.at(1):0,tp:tpM.at(1),pips:200})});
+  const ent=entM?parseFloat(entM.at(1)):curP;
+  const sl=slM?parseFloat(slM.at(1)):(isB?ent-6.0:ent+6.0);
+  const tp=tpM?parseFloat(tpM.at(1)):(isB?ent+20.0:ent-20.0);
+  await fetch("/api/track-shot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:sig,entry:ent,sl:sl,tp:tp,pips:200})});
   playAlarm(950);fetchData();
 }
 
