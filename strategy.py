@@ -1,5 +1,6 @@
 import json, requests, ta, pytz
 import pandas as pd
+import yfinance as yf
 from datetime import datetime
 import settings, database
 
@@ -21,16 +22,29 @@ def get_live_spot_candles():
     except:
         pass
     try:
-        base = "https:" + s + s + "api" + d + "binance" + d + "com" + s + "api" + s + "v3" + s + "klines?symbol=PAXGUSDT&interval="
-        r15 = requests.get(base + "15m&limit=250", timeout=6).json()
-        r1h = requests.get(base + "1h&limit=250", timeout=6).json()
-        r5 = requests.get(base + "5m&limit=100", timeout=6).json()
-        def to_df(raw):
-            df = pd.DataFrame(raw, columns=["t","Open","High","Low","Close","v","ct","qv","n","tb","tq","ig"])
+        kb = "https:" + s + s + "api" + d + "kraken" + d + "com" + s + "0" + s + "public" + s + "OHLC?pair=PAXGUSD&interval="
+        r15 = list(requests.get(kb + "15", timeout=6).json()["result"].values())[0]
+        r1h = list(requests.get(kb + "60", timeout=6).json()["result"].values())[0]
+        r5 = list(requests.get(kb + "5", timeout=6).json()["result"].values())[0]
+        def k_df(raw):
+            df = pd.DataFrame(raw, columns=["t","Open","High","Low","Close","vwap","vol","cnt"])
             for c in ["Open", "High", "Low", "Close"]: df[c] = df[c].astype(float)
-            return df
-        df_m15, df_h1, df_m5 = to_df(r15), to_df(r1h), to_df(r5)
-        if live_price:
+            return df.tail(250).reset_index(drop=True)
+        df_m15, df_h1, df_m5 = k_df(r15), k_df(r1h), k_df(r5)
+        if not df_m5.empty and live_price:
+            diff = live_price - float(df_m5["Close"].iloc[-1])
+            for df in [df_m15, df_h1, df_m5]:
+                for c in ["Open", "High", "Low", "Close"]: df[c] = df[c] + diff
+        return df_h1, df_m15, df_m5
+    except:
+        pass
+    try:
+        df_h1 = yf.download("GC=F", period="15d", interval="1h", progress=False)
+        df_m15 = yf.download("GC=F", period="5d", interval="15m", progress=False)
+        df_m5 = yf.download("GC=F", period="2d", interval="5m", progress=False)
+        for df in [df_h1, df_m15, df_m5]:
+            if isinstance(df.columns, pd.MultiIndex): df.columns = df.columns.get_level_values(0)
+        if not df_m5.empty and live_price:
             diff = live_price - float(df_m5["Close"].iloc[-1])
             for df in [df_m15, df_h1, df_m5]:
                 for c in ["Open", "High", "Low", "Close"]: df[c] = df[c] + diff
