@@ -10,7 +10,20 @@ app = Flask(__name__)
 
 API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
-MODEL_NAME = "gemini-3.5-flash-lite"
+
+# Eng barqaror ishlaydigan bepul Gemini modellari ro'yxati
+MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+
+def ask_gemini(contents):
+    last_err = ""
+    for m in MODELS:
+        try:
+            response = client.models.generate_content(model=m, contents=contents)
+            return response.text, None
+        except Exception as e:
+            last_err = str(e)
+            continue
+    return None, last_err
 
 @app.route('/')
 def index():
@@ -20,9 +33,10 @@ def index():
 def market():
     host = "query1.finance." + "yahoo.com"
     path = "/v8/finance/chart/"
+    # 1-o'rinda XAUUSD=X (Spot Oltin - XM va TradingView bilan 1:1 bir xil)
     urls = [
-        "https://" + host + path + "GC=F?interval=15m&range=5d",
-        "https://" + host + path + "XAUUSD=X?interval=15m&range=5d"
+        "https://" + host + path + "XAUUSD=X?interval=15m&range=5d",
+        "https://" + host + path + "GC=F?interval=15m&range=5d"
     ]
     for url in urls:
         try:
@@ -47,7 +61,7 @@ def market():
                     return jsonify({"candles": candles[-250:]})
         except Exception:
             continue
-    return jsonify({"error": "XM/Gold bozor ma'lumotini olishda xatolik"}), 500
+    return jsonify({"error": "XM Spot bozor ma'lumotini olishda xatolik"}), 500
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
@@ -73,15 +87,11 @@ def analyze():
         "TEXNIK SHARH: [2-3 gapda aniq sabab]"
     )
 
-    try:
-        items = list((prompt, image))
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=items
-        )
-        return jsonify({"result": response.text})
-    except Exception as e:
-        return jsonify({"error": f"Xatolik: {str(e)}"}), 500
+    items = list((prompt, image))
+    text, err = ask_gemini(items)
+    if text:
+        return jsonify({"result": text})
+    return jsonify({"error": f"AI tahlil xatosi: {err}"}), 500
 
 @app.route('/chat', methods=['POST'])
 def chat():
@@ -99,14 +109,10 @@ def chat():
         f"Yuqoridagi jonli narx va 16 ta indikator ma'lumotlariga tayangan holda foydalanuvchiga O'zbek tilida qisqa, aniq va foydali javob yoz."
     )
 
-    try:
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt
-        )
-        return jsonify({"reply": response.text})
-    except Exception as e:
-        return jsonify({"reply": f"AI javob berishda xatolik: {str(e)}"}), 500
+    text, err = ask_gemini(prompt)
+    if text:
+        return jsonify({"reply": text})
+    return jsonify({"reply": f"AI javob berishda xatolik: {err}"}), 500
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
