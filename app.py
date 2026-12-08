@@ -12,18 +12,10 @@ API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 def ask_gemini(contents):
-    available = []
-    try:
-        for m in client.models.list():
-            name = m.name.replace("models/", "")
-            if "flash" in name and "tts" not in name and "image" not in name and "audio" not in name:
-                available.append(name)
-    except Exception:
-        pass
-
-    candidates = available + ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.0-flash", "gemini-flash-latest"]
+    # Vaqt yo'qotmasdan to'g'ridan-to'g'ri eng tezkor modellarga yuborish
+    models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"]
     last_err = ""
-    for m in dict.fromkeys(candidates):
+    for m in models:
         try:
             response = client.models.generate_content(model=m, contents=contents)
             return response.text, None
@@ -38,7 +30,6 @@ def index():
 
 @app.route('/market')
 def market():
-    # 1. XM GOLD# bilan bir xil Spot XAU/USD jonli narxini olish
     spot_price = None
     try:
         sq_host = "forex-data-feed." + "swissquote.com"
@@ -50,7 +41,6 @@ def market():
     except Exception:
         pass
 
-    # 2. 15-daqiqalik shamchalarni olish va XM GOLD# Spot narxiga 1:1 moslashtirish
     host = "query1.finance." + "yahoo.com"
     url = "https://" + host + "/v8/finance/chart/GC=F?interval=15m&range=5d"
     try:
@@ -92,8 +82,12 @@ def analyze():
     if 'image' not in request.files:
         return jsonify({"error": "Rasm yuklanmadi"}), 400
 
-    file = request.files['image']
-    image = Image.open(io.BytesIO(file.read()))
+    try:
+        file = request.files['image']
+        image = Image.open(io.BytesIO(file.read())).convert("RGB")
+        image.thumbnail((800, 800))
+    except Exception as e:
+        return jsonify({"error": f"Rasmni ochishda xatolik: {str(e)}"}), 400
 
     prompt = (
         "Sen XM brokeri va GOLD# (XAU/USD) bo'yicha professional treyding mutaxassisisan. Yuklangan grafik skrinshotini diqqat bilan tahlil qil. "
