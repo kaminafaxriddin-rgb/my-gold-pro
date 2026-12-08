@@ -38,36 +38,52 @@ def index():
 
 @app.route('/market')
 def market():
+    # 1. XM GOLD# bilan bir xil Spot XAU/USD jonli narxini olish
+    spot_price = None
+    try:
+        sq_host = "forex-data-feed." + "swissquote.com"
+        sq_url = "https://" + sq_host + "/public-quotes/bboquotes/instrument/XAU/USD"
+        req_sq = urllib.request.Request(sq_url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req_sq, timeout=5) as r_sq:
+            sq_data = json.loads(r_sq.read().decode())
+            spot_price = float(sq_data[0]["spreadProfilePrices"][0]["bid"])
+    except Exception:
+        pass
+
+    # 2. 15-daqiqalik shamchalarni olish va XM GOLD# Spot narxiga 1:1 moslashtirish
     host = "query1.finance." + "yahoo.com"
-    path = "/v8/finance/chart/"
-    urls = [
-        "https://" + host + path + "GC=F?interval=15m&range=5d",
-        "https://" + host + path + "XAUUSD=X?interval=15m&range=5d"
-    ]
-    for url in urls:
-        try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                raw = json.loads(resp.read().decode())
-                res = raw["chart"]["result"][0]
-                ts = res["timestamp"]
-                quote = res["indicators"]["quote"][0]
-                candles = []
-                for i in range(len(ts)):
-                    if quote["close"][i] is not None:
-                        candles.append([
-                            ts[i],
-                            float(quote["open"][i]),
-                            float(quote["high"][i]),
-                            float(quote["low"][i]),
-                            float(quote["close"][i]),
-                            float(quote["volume"][i] or 100)
-                        ])
-                if len(candles) > 50:
-                    return jsonify({"candles": candles[-250:]})
-        except Exception:
-            continue
-    return jsonify({"error": "XM bozor ma'lumotini olishda xatolik"}), 500
+    url = "https://" + host + "/v8/finance/chart/GC=F?interval=15m&range=5d"
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            raw = json.loads(resp.read().decode())
+            res = raw["chart"]["result"][0]
+            ts = res["timestamp"]
+            quote = res["indicators"]["quote"][0]
+            candles = []
+            for i in range(len(ts)):
+                if quote["close"][i] is not None:
+                    candles.append([
+                        ts[i],
+                        float(quote["open"][i]),
+                        float(quote["high"][i]),
+                        float(quote["low"][i]),
+                        float(quote["close"][i]),
+                        float(quote["volume"][i] or 100)
+                    ])
+            if len(candles) > 50:
+                candles = candles[-250:]
+                if spot_price:
+                    diff = candles[-1][4] - spot_price
+                    for c in candles:
+                        c[1] -= diff
+                        c[2] -= diff
+                        c[3] -= diff
+                        c[4] -= diff
+                return jsonify({"candles": candles})
+    except Exception:
+        pass
+    return jsonify({"error": "XM Spot bozor ma'lumotini olishda xatolik"}), 500
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
@@ -80,7 +96,7 @@ def analyze():
     image = Image.open(io.BytesIO(file.read()))
 
     prompt = (
-        "Sen XM brokeri va XAU/USD (Oltin) bo'yicha professional treyding mutaxassisisan. Yuklangan grafik skrinshotini diqqat bilan tahlil qil. "
+        "Sen XM brokeri va GOLD# (XAU/USD) bo'yicha professional treyding mutaxassisisan. Yuklangan grafik skrinshotini diqqat bilan tahlil qil. "
         "Hech qachon bir xil shablon javob berma, faqat rasmdagi haqiqiy shamchalar, trend va darajalarga qara. "
         "Javobni O'zbek tilida aniq formatda ber:\n\n"
         "AKTIV VA TAYMFREYM: [Rasmdan aniqlangan aktiv va vaqt]\n"
@@ -110,7 +126,7 @@ def chat():
 
     prompt = (
         f"Sen XM Gold Pro ilovasining professional AI treyding yordamchisisan.\n"
-        f"Ayni damdagi XM XAU/USD jonli bozor holati: {market_info}\n"
+        f"Ayni damdagi XM GOLD# jonli bozor holati: {market_info}\n"
         f"Foydalanuvchi savoli: {user_msg}\n\n"
         f"Yuqoridagi jonli narx va 16 ta indikator ma'lumotlariga tayangan holda foydalanuvchiga O'zbek tilida qisqa, aniq va foydali javob yoz."
     )
