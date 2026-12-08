@@ -6,7 +6,9 @@
 <title>XM GOLD PRO - 16X Indikator & AI</title>
 <style>
 body{background:#0b0e11;color:#eaecef;font-family:Arial,sans-serif;margin:0;padding:12px}
-.header{background:#1e2329;padding:12px;border-radius:10px;text-align:center;border:1px solid #f0b90b;margin-bottom:12px}
+.header{background:#1e2329;padding:10px 12px;border-radius:10px;border:1px solid #f0b90b;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.sound-btn{background:#2b3139;color:#f0b90b;border:1px solid #f0b90b;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer}
+.sound-btn.on{background:#0ecb81;color:#000;border-color:#0ecb81}
 .top-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .top-card{background:#1e2329;padding:10px 5px;border-radius:8px;text-align:center;border:1px solid #2b3139}
 .top-card small{color:#848e9c;font-size:11px;display:block}
@@ -38,7 +40,10 @@ body{background:#0b0e11;color:#eaecef;font-family:Arial,sans-serif;margin:0;padd
 </style>
 </head>
 <body>
-<div class="header"><h2 style="margin:0;color:#f0b90b;font-size:17px;">XM GOLD PRO (16 INDIKATOR + AI)</h2></div>
+<div class="header">
+<h2 style="margin:0;color:#f0b90b;font-size:15px;">XM GOLD PRO (16X + AI)</h2>
+<button id="soundBtn" class="sound-btn" onclick="toggleSound()">🔇 OVOZNI YOQISH</button>
+</div>
 <div class="top-bar">
 <div class="top-card"><small>XM XAU/USD NARX</small><b id="live-price">Yuklanmoqda...</b></div>
 <div class="top-card"><small>16X TASDIQ</small><b id="score-badge" class="wait">0 / 16</b></div>
@@ -94,6 +99,34 @@ tvScript.src=atob("aHR0cHM6Ly9zMy50cmFkaW5ndmlldy5jb20vdHYuanM=");
 tvScript.onload=()=>{new TradingView.widget({"autosize":true,"symbol":"FX:XAUUSD","interval":"15","timezone":"Asia/Tashkent","theme":"dark","style":"1","locale":"en","container_id":"tv_chart"});};
 document.head.appendChild(tvScript);
 
+let soundOn=false,spokenSignals={},audioCtx=null;
+function speakText(msg){
+if(!soundOn)return;
+try{
+if('speechSynthesis' in window){
+window.speechSynthesis.cancel();
+const u=new SpeechSynthesisUtterance(msg);
+u.lang='ru-RU';u.rate=1.0;u.pitch=1.05;
+window.speechSynthesis.speak(u);
+}
+if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+osc.type='sine';osc.frequency.value=880;
+gain.gain.setValueAtTime(0.2,audioCtx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.25);
+osc.connect(gain);gain.connect(audioCtx.destination);
+osc.start();osc.stop(audioCtx.currentTime+0.26);
+}catch(e){}
+}
+function toggleSound(){
+soundOn=!soundOn;
+const b=document.getElementById('soundBtn');
+if(soundOn){
+b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');
+speakText("Ovozli signal yoqildi!");
+}else{b.innerText="🔇 OVOZNI YOQISH";b.classList.remove('on');}
+}
+
 let currentPrice=0,buyCount=0,sellCount=0,selectedPips=250,marketSummaryText="",exactTradePlan="";
 function openTab(id,btn){document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById(id).classList.add('active');btn.classList.add('active');}
 function updateCountdowns(){
@@ -107,9 +140,9 @@ document.getElementById('session-name').innerText=(h>=12&&h<17)?"LONDON":((h>=17
 function fmt(sec,hr){const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60,p=n=>n<10?"0"+n:n;return hr?`${p(h)}:${p(m)}:${p(s)}`:`${p(m)}:${p(s)}`;}
 setInterval(updateCountdowns,1000);updateCountdowns();
 
-function calcEMA(d,p){const k=2/(p+1);let e=d[0];for(let i=1;i<d.length;i++)e=d[i]*k+e*(1-k);return e;}
+function calcEMA(d,p){const k=2/(p+1);let e=d.at(0);for(let i=1;i<d.length;i++)e=d.at(i)*k+e*(1-k);return e;}
 function calcSMA(d,p){return d.slice(-p).reduce((a,b)=>a+b,0)/p;}
-function calcRSI(d,p=14){let g=0,l=0;for(let i=d.length-p;i<d.length;i++){const x=d[i]-d[i-1];if(x>=0)g+=x;else l-=x;}return l===0?100:100-(100/(1+(g/p)/(l/p)));}
+function calcRSI(d,p=14){let g=0,l=0;for(let i=d.length-p;i<d.length;i++){const x=d.at(i)-d.at(i-1);if(x>=0)g+=x;else l-=x;}return l===0?100:100-(100/(1+(g/p)/(l/p)));}
 function setInd(id,sig){const e=document.getElementById(id);e.innerText=sig;e.style.color=sig==="BUY"?"#0ecb81":(sig==="SELL"?"#f6465d":"#f0b90b");}
 
 async function updateMarket(){
@@ -133,13 +166,31 @@ const avgV=calcSMA(vols,20);vote(vols.at(-1)>avgV&&currentPrice>e9,vols.at(-1)>a
 document.getElementById('live-price').innerText=currentPrice.toFixed(2)+" $";
 const sc=document.getElementById('score-badge');
 if(buyCount>=sellCount){sc.innerText=`BUY ${buyCount}/16`;sc.className=buyCount>=9?"buy":"wait";}else{sc.innerText=`SELL ${sellCount}/16`;sc.className=sellCount>=9?"sell":"wait";}
-updPips(150,8);updPips(250,10);updPips(500,12);updPips(700,14);selectPips(selectedPips);
+
+let readyVoiceList=new Array();
+const v150=updPips(150,8);if(v150)readyVoiceList.push(v150);
+const v250=updPips(250,10);if(v250)readyVoiceList.push(v250);
+const v500=updPips(500,12);if(v500)readyVoiceList.push(v500);
+const v700=updPips(700,14);if(v700)readyVoiceList.push(v700);
+if(readyVoiceList.length>0)speakText("Diqqat! "+readyVoiceList.join(" va ")+" signali tayyor!");
+
+selectPips(selectedPips);
 const dir=buyCount>=9?"YUQORIGA (BUY)":(sellCount>=9?"PASTGA (SELL)":"YONLAMA HARAKAT (KUTISH)");
 marketSummaryText=`XM XAU/USD NARX: ${currentPrice.toFixed(2)} $\nUMUMIY TREND: ${dir}\n16 INDIKATOR NATIJASI: ${buyCount} ta BUY | ${sellCount} ta SELL | ${16-buyCount-sellCount} ta NEUTRAL\nRSI (14): ${rsi.toFixed(1)} | EMA 20: ${e20.toFixed(2)} | EMA 50: ${e50.toFixed(2)}\n\n${exactTradePlan}`;
 document.getElementById('written-analysis').innerText=marketSummaryText;
 }catch(e){}
 }
-function updPips(p,req){const b=document.getElementById(`btn-${p}`),s=document.getElementById(`sig-${p}`);b.classList.remove('active-buy','active-sell');if(buyCount>=req){s.innerText=`TAYYOR: BUY ↑ (${buyCount}/16)`;s.className="pips-status buy";b.classList.add('active-buy');}else if(sellCount>=req){s.innerText=`TAYYOR: SELL ↓ (${sellCount}/16)`;s.className="pips-status sell";b.classList.add('active-sell');}else{s.innerText=`KUTISH (${Math.max(buyCount,sellCount)}/${req} tasdiq)`;s.className="pips-status wait";}}
+function updPips(p,req){
+const b=document.getElementById(`btn-${p}`),s=document.getElementById(`sig-${p}`);
+b.classList.remove('active-buy','active-sell');
+let state="WAIT",phrase="";
+if(buyCount>=req){s.innerText=`TAYYOR: BUY ↑ (${buyCount}/16)`;s.className="pips-status buy";b.classList.add('active-buy');state="BUY";phrase=`${p} pips BUY`;}
+else if(sellCount>=req){s.innerText=`TAYYOR: SELL ↓ (${sellCount}/16)`;s.className="pips-status sell";b.classList.add('active-sell');state="SELL";phrase=`${p} pips SELL`;}
+else{s.innerText=`KUTISH (${Math.max(buyCount,sellCount)}/${req} tasdiq)`;s.className="pips-status wait";}
+if(state!=="WAIT"&&spokenSignals[p]!==state){spokenSignals[p]=state;return phrase;}
+if(state==="WAIT")spokenSignals[p]="WAIT";
+return "";
+}
 function selectPips(p){
 selectedPips=p;if(!currentPrice)return;
 const dm=p/10,sm=dm*0.45,ib=buyCount>=sellCount,tp=ib?(currentPrice+dm):(currentPrice-dm),sl=ib?(currentPrice-sm):(currentPrice+sm),dt=ib?'BUY ↑':'SELL ↓';
