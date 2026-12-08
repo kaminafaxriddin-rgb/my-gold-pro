@@ -2,9 +2,10 @@ import os
 import io
 import urllib.request
 import json
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_file
 from google import genai
 from PIL import Image
+from gtts import gTTS
 
 app = Flask(__name__)
 
@@ -12,7 +13,6 @@ API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 def ask_gemini(contents):
-    # Vaqt yo'qotmasdan to'g'ridan-to'g'ri eng tezkor modellarga yuborish
     models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"]
     last_err = ""
     for m in models:
@@ -24,9 +24,52 @@ def ask_gemini(contents):
             continue
     return None, last_err
 
+def fetch_tf_candles(interval, rng, spot_price):
+    host = "query1.finance." + "yahoo.com"
+    url = f"https://{host}/v8/finance/chart/GC=F?interval={interval}&range={rng}"
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        raw = json.loads(resp.read().decode())
+        res = raw["chart"]["result"][0]
+        ts = res["timestamp"]
+        quote = res["indicators"]["quote"][0]
+        candles = []
+        for i in range(len(ts)):
+            if quote["close"][i] is not None:
+                candles.append([
+                    ts[i],
+                    float(quote["open"][i]),
+                    float(quote["high"][i]),
+                    float(quote["low"][i]),
+                    float(quote["close"][i]),
+                    float(quote["volume"][i] or 100)
+                ])
+        candles = candles[-220:]
+        if spot_price and len(candles) > 0:
+            diff = candles[-1][4] - spot_price
+            for c in candles:
+                c[1] -= diff
+                c[2] -= diff
+                c[3] -= diff
+                c[4] -= diff
+        return candles
+
 @app.route('/')
 def index():
     return render_template('index.html')
+
+@app.route('/speak')
+def speak():
+    text = request.args.get("text", "Signal tayyor")
+    try:
+        # Turk tili (tr) o'zbekcha harf va tovushlarni (o', g', sh, ch, q) 99% toza o'zbekcha talaffuz qiladi
+        tts = gTTS(text=text, lang='tr')
+        fp = io.BytesIO()
+        tts.write_to_fp(fp)
+        fp.seek(0)
+        return send_file(fp, mimetype="audio/mpeg")
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/market')
 def market():
@@ -41,39 +84,30 @@ def market():
     except Exception:
         pass
 
-    host = "query1.finance." + "yahoo.com"
-    url = "https://" + host + "/v8/finance/chart/GC=F?interval=15m&range=5d"
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            raw = json.loads(resp.read().decode())
-            res = raw["chart"]["result"][0]
-            ts = res["timestamp"]
-            quote = res["indicators"]["quote"][0]
-            candles = []
-            for i in range(len(ts)):
-                if quote["close"][i] is not None:
-                    candles.append([
-                        ts[i],
-                        float(quote["open"][i]),
-                        float(quote["high"][i]),
-                        float(quote["low"][i]),
-                        float(quote["close"][i]),
-                        float(quote["volume"][i] or 100)
-                    ])
-            if len(candles) > 50:
-                candles = candles[-250:]
-                if spot_price:
-                    diff = candles[-1][4] - spot_price
-                    for c in candles:
-                        c[1] -= diff
-                        c[2] -= diff
-                        c[3] -= diff
-                        c[4] -= diff
-                return jsonify({"candles": candles})
-    except Exception:
-        pass
-    return jsonify({"error": "XM Spot bozor ma'lumotini olishda xatolik"}), 500
+        c_m5 = fetch_tf_candles("5m", "2d", spot_price)
+        c_m15 = fetch_tf_candles("15m", "5d", spot_price)
+        c_h1 = fetch_tf_candles("1h", "1mo", spot_price)
+        c_h4 = []
+        for i in range(0, len(c_h1) - 3, 4):
+            grp = c_h1[i:i+4]
+            c_h4.append([
+                grp[0][0],
+                grp[0][1],
+                max(x[2] for x in grp),
+                min(x[3] for x in grp),
+                grp[-1][4],
+                sum(x[5] for x in grp)
+            ])
+        return jsonify({
+            "price": spot_price or c_m5[-1][4],
+            "m5": c_m5,
+            "m15": c_m15,
+            "h1": c_h1,
+            "h4": c_h4
+        })
+    except Exception as e:
+        return jsonify({"error": f"Bozor ma'lumotida xato: {str(e)}"}), 500
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
@@ -87,11 +121,10 @@ def analyze():
         image = Image.open(io.BytesIO(file.read())).convert("RGB")
         image.thumbnail((800, 800))
     except Exception as e:
-        return jsonify({"error": f"Rasmni ochishda xatolik: {str(e)}"}), 400
+        return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
 
     prompt = (
         "Sen XM brokeri va GOLD# (XAU/USD) bo'yicha professional treyding mutaxassisisan. Yuklangan grafik skrinshotini diqqat bilan tahlil qil. "
-        "Hech qachon bir xil shablon javob berma, faqat rasmdagi haqiqiy shamchalar, trend va darajalarga qara. "
         "Javobni O'zbek tilida aniq formatda ber:\n\n"
         "AKTIV VA TAYMFREYM: [Rasmdan aniqlangan aktiv va vaqt]\n"
         "SIGNAL TURI: [BUY ↑ yoki SELL ↓ yoki KUTISH]\n"
@@ -120,9 +153,9 @@ def chat():
 
     prompt = (
         f"Sen XM Gold Pro ilovasining professional AI treyding yordamchisisan.\n"
-        f"Ayni damdagi XM GOLD# jonli bozor holati: {market_info}\n"
+        f"Ayni damdagi XM GOLD# jonli bozor holati:\n{market_info}\n\n"
         f"Foydalanuvchi savoli: {user_msg}\n\n"
-        f"Yuqoridagi jonli narx va 16 ta indikator ma'lumotlariga tayangan holda foydalanuvchiga O'zbek tilida qisqa, aniq va foydali javob yoz."
+        f"Yuqoridagi jonli narx va faol savdo rejasiga tayangan holda foydalanuvchiga O'zbek tilida qisqa, aniq va foydali javob yoz."
     )
 
     text, err = ask_gemini(prompt)
