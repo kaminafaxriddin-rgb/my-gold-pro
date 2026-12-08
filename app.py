@@ -11,11 +11,19 @@ app = Flask(__name__)
 API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
-MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash"]
-
 def ask_gemini(contents):
+    available = []
+    try:
+        for m in client.models.list():
+            name = m.name.replace("models/", "")
+            if "flash" in name and "tts" not in name and "image" not in name and "audio" not in name:
+                available.append(name)
+    except Exception:
+        pass
+
+    candidates = available + ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.0-flash", "gemini-flash-latest"]
     last_err = ""
-    for m in MODELS:
+    for m in dict.fromkeys(candidates):
         try:
             response = client.models.generate_content(model=m, contents=contents)
             return response.text, None
