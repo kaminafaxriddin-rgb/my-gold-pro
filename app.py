@@ -11,8 +11,7 @@ app = Flask(__name__)
 API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
-# Eng barqaror ishlaydigan bepul Gemini modellari ro'yxati
-MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash"]
 
 def ask_gemini(contents):
     last_err = ""
@@ -33,10 +32,9 @@ def index():
 def market():
     host = "query1.finance." + "yahoo.com"
     path = "/v8/finance/chart/"
-    # 1-o'rinda XAUUSD=X (Spot Oltin - XM va TradingView bilan 1:1 bir xil)
     urls = [
-        "https://" + host + path + "XAUUSD=X?interval=15m&range=5d",
-        "https://" + host + path + "GC=F?interval=15m&range=5d"
+        "https://" + host + path + "GC=F?interval=15m&range=5d",
+        "https://" + host + path + "XAUUSD=X?interval=15m&range=5d"
     ]
     for url in urls:
         try:
@@ -61,7 +59,7 @@ def market():
                     return jsonify({"candles": candles[-250:]})
         except Exception:
             continue
-    return jsonify({"error": "XM Spot bozor ma'lumotini olishda xatolik"}), 500
+    return jsonify({"error": "XM bozor ma'lumotini olishda xatolik"}), 500
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
