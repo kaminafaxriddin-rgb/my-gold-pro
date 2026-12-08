@@ -62,7 +62,6 @@ def index():
 def speak():
     text = request.args.get("text", "Signal tayyor")
     try:
-        # Turk tili (tr) o'zbekcha harf va tovushlarni (o', g', sh, ch, q) 99% toza o'zbekcha talaffuz qiladi
         tts = gTTS(text=text, lang='tr')
         fp = io.BytesIO()
         tts.write_to_fp(fp)
@@ -87,7 +86,7 @@ def market():
     try:
         c_m5 = fetch_tf_candles("5m", "2d", spot_price)
         c_m15 = fetch_tf_candles("15m", "5d", spot_price)
-        c_h1 = fetch_tf_candles("1h", "1mo", spot_price)
+        c_h1 = fetch_tf_candles("1h", "3mo", spot_price)
         c_h4 = []
         for i in range(0, len(c_h1) - 3, 4):
             grp = c_h1[i:i+4]
