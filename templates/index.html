@@ -277,3 +277,8 @@ try{const r=await fetch('/analyze',{method:'POST',body:fd}),d=await r.json();box
 async function sendChat(){
 const inp=document.getElementById('chatInput'),cb=document.getElementById('chatBox'),t=inp.value.trim();if(!t)return;
 cb.innerHTML+=`<div class="msg-user">${t}</div>`;inp.value="";cb.scrollTop=cb.scrollHeight;
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,market_info:marketSummaryText})}),d=await r.json();cb.innerHTML+=`<div class="msg-ai">${d.reply}</div>`;cb.scrollTop=cb.scrollHeight;}catch(e){cb.innerHTML+=`<div class="msg-ai">Xatolik yuz berdi.</div>`;}
+}
+</script>
+</body>
+</html>
