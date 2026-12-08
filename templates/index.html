@@ -1,294 +1,160 @@
 <!DOCTYPE html>
 <html lang="uz">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>XM GOLD PRO - 16X Indikator & AI</title>
-    <style>
-        body { background-color: #0b0e11; color: #eaecef; font-family: Arial, sans-serif; margin: 0; padding: 12px; }
-        .header { background: #1e2329; padding: 12px; border-radius: 10px; text-align: center; border: 1px solid #f0b90b; margin-bottom: 12px; }
-        .top-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-        .top-card { background: #1e2329; padding: 10px 5px; border-radius: 8px; text-align: center; border: 1px solid #2b3139; }
-        .top-card small { color: #848e9c; font-size: 11px; display: block; }
-        .buy { color: #0ecb81; font-weight: bold; }
-        .sell { color: #f6465d; font-weight: bold; }
-        .wait { color: #f0b90b; font-weight: bold; }
-        .pips-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
-        .pips-btn { background: #181a20; border: 1px solid #2b3139; border-radius: 10px; padding: 10px; text-align: left; cursor: pointer; }
-        .pips-btn.active-buy { border-color: #0ecb81; background: rgba(14, 203, 129, 0.12); }
-        .pips-btn.active-sell { border-color: #f6465d; background: rgba(246, 70, 93, 0.12); }
-        .pips-title { font-weight: bold; font-size: 15px; color: #f0b90b; display: flex; justify-content: space-between; }
-        .pips-status { font-size: 12px; margin: 5px 0; font-weight: bold; }
-        .pips-timer { font-size: 11px; color: #848e9c; background: #1e2329; padding: 3px 6px; border-radius: 4px; display: inline-block; }
-        .detail-panel { background: #1e2329; padding: 12px; border-radius: 8px; border-left: 4px solid #f0b90b; margin-bottom: 12px; font-size: 13px; line-height: 1.5; }
-        .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 12px; }
-        .tab-btn { background: #1e2329; color: #eaecef; border: 1px solid #2b3139; padding: 10px 4px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; }
-        .tab-btn.active { background: #f0b90b; color: #000; border-color: #f0b90b; }
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
-        .chart-container { height: 360px; border-radius: 10px; overflow: hidden; border: 1px solid #2b3139; margin-bottom: 12px; }
-        .ind-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: 11px; }
-        .ind-item { background: #1e2329; padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; }
-        .box { background: #1e2329; padding: 15px; border-radius: 10px; border: 1px solid #2b3139; }
-        .btn-main { background: #0ecb81; color: #000; font-weight: bold; padding: 12px; border: none; border-radius: 8px; width: 100%; font-size: 14px; cursor: pointer; margin-top: 8px; }
-        .btn-main:disabled { background: #555; }
-        .result-box { background: #181a20; padding: 12px; border-radius: 8px; margin-top: 10px; white-space: pre-wrap; line-height: 1.5; font-size: 13px; border-left: 3px solid #0ecb81; }
-        .chat-box { height: 220px; overflow-y: auto; background: #181a20; padding: 10px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
-        .msg-user { background: #2b3139; padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; text-align: right; color: #f0b90b; }
-        .msg-ai { background: #1e2329; padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; border-left: 3px solid #0ecb81; line-height: 1.4; white-space: pre-wrap; }
-        .chat-input-row { display: flex; gap: 6px; }
-        .chat-input { flex: 1; padding: 10px; border-radius: 6px; border: 1px solid #2b3139; background: #181a20; color: #fff; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XM GOLD PRO - 16X Indikator & AI</title>
+<style>
+body{background:#0b0e11;color:#eaecef;font-family:Arial,sans-serif;margin:0;padding:12px}
+.header{background:#1e2329;padding:12px;border-radius:10px;text-align:center;border:1px solid #f0b90b;margin-bottom:12px}
+.top-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.top-card{background:#1e2329;padding:10px 5px;border-radius:8px;text-align:center;border:1px solid #2b3139}
+.top-card small{color:#848e9c;font-size:11px;display:block}
+.buy{color:#0ecb81;font-weight:bold}.sell{color:#f6465d;font-weight:bold}.wait{color:#f0b90b;font-weight:bold}
+.pips-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.pips-btn{background:#181a20;border:1px solid #2b3139;border-radius:10px;padding:10px;text-align:left;cursor:pointer}
+.pips-btn.active-buy{border-color:#0ecb81;background:rgba(14,203,129,0.12)}
+.pips-btn.active-sell{border-color:#f6465d;background:rgba(246,70,93,0.12)}
+.pips-title{font-weight:bold;font-size:15px;color:#f0b90b;display:flex;justify-content:space-between}
+.pips-status{font-size:12px;margin:5px 0;font-weight:bold}
+.pips-timer{font-size:11px;color:#848e9c;background:#1e2329;padding:3px 6px;border-radius:4px;display:inline-block}
+.detail-panel{background:#1e2329;padding:12px;border-radius:8px;border-left:4px solid #f0b90b;margin-bottom:12px;font-size:13px;line-height:1.5}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:12px}
+.tab-btn{background:#1e2329;color:#eaecef;border:1px solid #2b3139;padding:10px 4px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer}
+.tab-btn.active{background:#f0b90b;color:#000;border-color:#f0b90b}
+.tab-content{display:none}.tab-content.active{display:block}
+.chart-container{height:360px;border-radius:10px;overflow:hidden;border:1px solid #2b3139;margin-bottom:12px}
+.ind-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:11px}
+.ind-item{background:#1e2329;padding:7px 10px;border-radius:6px;display:flex;justify-content:space-between}
+.box{background:#1e2329;padding:15px;border-radius:10px;border:1px solid #2b3139}
+.btn-main{background:#0ecb81;color:#000;font-weight:bold;padding:12px;border:none;border-radius:8px;width:100%;font-size:14px;cursor:pointer;margin-top:8px}
+.btn-main:disabled{background:#555}
+.result-box{background:#181a20;padding:12px;border-radius:8px;margin-top:10px;white-space:pre-wrap;line-height:1.5;font-size:13px;border-left:3px solid #0ecb81}
+.chat-box{height:220px;overflow-y:auto;background:#181a20;padding:10px;border-radius:8px;margin-bottom:10px;font-size:13px}
+.msg-user{background:#2b3139;padding:8px 10px;border-radius:8px;margin-bottom:8px;text-align:right;color:#f0b90b}
+.msg-ai{background:#1e2329;padding:8px 10px;border-radius:8px;margin-bottom:8px;border-left:3px solid #0ecb81;line-height:1.4;white-space:pre-wrap}
+.chat-input-row{display:flex;gap:6px}
+.chat-input{flex:1;padding:10px;border-radius:6px;border:1px solid #2b3139;background:#181a20;color:#fff}
+</style>
 </head>
 <body>
-    <div class="header">
-        <h2 style="margin:0; color:#f0b90b; font-size: 17px;">XM GOLD PRO (16 INDIKATOR + AI)</h2>
-    </div>
-    <div class="top-bar">
-        <div class="top-card"><small>XAU/USD NARX</small><b id="live-price">Yuklanmoqda...</b></div>
-        <div class="top-card"><small>16X TASDIQ</small><b id="score-badge" class="wait">0 / 16</b></div>
-        <div class="top-card"><small>SESSIYA</small><b id="session-name" style="color:#f0b90b;">--</b></div>
-    </div>
-    <div class="pips-grid">
-        <div class="pips-btn" id="btn-150" onclick="selectPips(150)">
-            <div class="pips-title"><span>150 PIPS</span><span>M5</span></div>
-            <div class="pips-status wait" id="sig-150">KUTILMOQDA...</div>
-            <div class="pips-timer">Keyingi signal: <b id="timer-150">05:00</b></div>
-        </div>
-        <div class="pips-btn" id="btn-250" onclick="selectPips(250)">
-            <div class="pips-title"><span>250 PIPS</span><span>M15</span></div>
-            <div class="pips-status wait" id="sig-250">KUTILMOQDA...</div>
-            <div class="pips-timer">Keyingi signal: <b id="timer-250">15:00</b></div>
-        </div>
-        <div class="pips-btn" id="btn-500" onclick="selectPips(500)">
-            <div class="pips-title"><span>500 PIPS</span><span>H1</span></div>
-            <div class="pips-status wait" id="sig-500">KUTILMOQDA...</div>
-            <div class="pips-timer">Keyingi signal: <b id="timer-500">60:00</b></div>
-        </div>
-        <div class="pips-btn" id="btn-700" onclick="selectPips(700)">
-            <div class="pips-title"><span>700 PIPS</span><span>H4</span></div>
-            <div class="pips-status wait" id="sig-700">KUTILMOQDA...</div>
-            <div class="pips-timer">Keyingi signal: <b id="timer-700">04:00:00</b></div>
-        </div>
-    </div>
-    <div class="detail-panel" id="pips-detail">
-        Yuqoridagi <b>150, 250, 500 yoki 700 PIPS</b> tugmalaridan birini bosing — aniq Entry, Stop Loss va Take Profit ko'rinadi.
-    </div>
-    <div class="tabs">
-        <button class="tab-btn active" onclick="openTab('tab-chart', this)">JONLI GRAFIK</button>
-        <button class="tab-btn" onclick="openTab('tab-written', this)">YOZMA TAHLIL</button>
-        <button class="tab-btn" onclick="openTab('tab-screen', this)">SKRINSHOT</button>
-        <button class="tab-btn" onclick="openTab('tab-chat', this)">AI SAVOL-JAVOB</button>
-    </div>
-    <div id="tab-chart" class="tab-content active">
-        <div class="chart-container">
-            <iframe src="https://tradingview.com" style="width:100%; height:100%; border:none;"></iframe>
-        </div>
-        <h4 style="margin: 5px 0 8px 0; color:#f0b90b;">📊 16 TA KUCHLI INDIKATOR HOLATI:</h4>
-        <div class="ind-grid">
-            <div class="ind-item"><span>1. EMA 9:</span><b id="i1">--</b></div>
-            <div class="ind-item"><span>2. EMA 20:</span><b id="i2">--</b></div>
-            <div class="ind-item"><span>3. EMA 50:</span><b id="i3">--</b></div>
-            <div class="ind-item"><span>4. EMA 100:</span><b id="i4">--</b></div>
-            <div class="ind-item"><span>5. EMA 200:</span><b id="i5">--</b></div>
-            <div class="ind-item"><span>6. SMA 50:</span><b id="i6">--</b></div>
-            <div class="ind-item"><span>7. RSI (14):</span><b id="i7">--</b></div>
-            <div class="ind-item"><span>8. MACD (12,26):</span><b id="i8">--</b></div>
-            <div class="ind-item"><span>9. Stochastic:</span><b id="i9">--</b></div>
-            <div class="ind-item"><span>10. CCI (20):</span><b id="i10">--</b></div>
-            <div class="ind-item"><span>11. Williams %R:</span><b id="i11">--</b></div>
-            <div class="ind-item"><span>12. Bollinger:</span><b id="i12">--</b></div>
-            <div class="ind-item"><span>13. Donchian:</span><b id="i13">--</b></div>
-            <div class="ind-item"><span>14. Keltner:</span><b id="i14">--</b></div>
-            <div class="ind-item"><span>15. ADX Trend:</span><b id="i15">--</b></div>
-            <div class="ind-item"><span>16. VWAP / Hajm:</span><b id="i16">--</b></div>
-        </div>
-    </div>
-    <div id="tab-written" class="tab-content">
-        <div class="box">
-            <h3 style="margin-top:0; color:#f0b90b;">📝 16 INDIKATOR ASOSIDA YOZMA TAHLIL</h3>
-            <div id="written-analysis" class="result-box" style="margin-top:0;">Bozor ma'lumotlari yuklanmoqda...</div>
-        </div>
-    </div>
-    <div id="tab-screen" class="tab-content">
-        <div class="box">
-            <h3 style="margin-top:0; color:#f0b90b;">📸 GRAFIK SKRINSHOTINI YUKLANG</h3>
-            <input type="file" id="imageInput" accept="image/*" style="color: white; width: 100%; margin-bottom: 8px;">
-            <button class="btn-main" id="analyzeBtn" onclick="analyzeImage()">SNAYPER TAHLIL QILISH</button>
-            <div id="resultBox" class="result-box" style="display:none;"></div>
-        </div>
-    </div>
-    <div id="tab-chat" class="tab-content">
-        <div class="box">
-            <h3 style="margin-top:0; color:#f0b90b;">💬 AI TREYDER BILAN SAVOL-JAVOB</h3>
-            <div class="chat-box" id="chatBox">
-                <div class="msg-ai">Assalomu alaykum! Savolingizni yozing (masalan: "Hozir BUY ochsam bo'ladimi?" yoki "Nega bozor to'xtab qoldi?").</div>
-            </div>
-            <div class="chat-input-row">
-                <input type="text" id="chatInput" class="chat-input" placeholder="Savolingizni yozing...">
-                <button class="btn-main" style="width:auto; margin-top:0; padding:0 15px;" onclick="sendChat()">Yuborish</button>
-            </div>
-        </div>
-    </div>
-    <script>
-        let currentPrice = 0, buyCount = 0, sellCount = 0, selectedPips = 250, marketSummaryText = "";
-        function openTab(tabId, btn) {
-            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-            document.getElementById(tabId).classList.add('active');
-            btn.classList.add('active');
-        }
+<div class="header"><h2 style="margin:0;color:#f0b90b;font-size:17px;">XM GOLD PRO (16 INDIKATOR + AI)</h2></div>
+<div class="top-bar">
+<div class="top-card"><small>XM XAU/USD NARX</small><b id="live-price">Yuklanmoqda...</b></div>
+<div class="top-card"><small>16X TASDIQ</small><b id="score-badge" class="wait">0 / 16</b></div>
+<div class="top-card"><small>SESSIYA</small><b id="session-name" style="color:#f0b90b;">--</b></div>
+</div>
+<div class="pips-grid">
+<div class="pips-btn" id="btn-150" onclick="selectPips(150)"><div class="pips-title"><span>150 PIPS</span><span>M5</span></div><div class="pips-status wait" id="sig-150">KUTILMOQDA...</div><div class="pips-timer">Keyingi signal: <b id="timer-150">05:00</b></div></div>
+<div class="pips-btn" id="btn-250" onclick="selectPips(250)"><div class="pips-title"><span>250 PIPS</span><span>M15</span></div><div class="pips-status wait" id="sig-250">KUTILMOQDA...</div><div class="pips-timer">Keyingi signal: <b id="timer-250">15:00</b></div></div>
+<div class="pips-btn" id="btn-500" onclick="selectPips(500)"><div class="pips-title"><span>500 PIPS</span><span>H1</span></div><div class="pips-status wait" id="sig-500">KUTILMOQDA...</div><div class="pips-timer">Keyingi signal: <b id="timer-500">60:00</b></div></div>
+<div class="pips-btn" id="btn-700" onclick="selectPips(700)"><div class="pips-title"><span>700 PIPS</span><span>H4</span></div><div class="pips-status wait" id="sig-700">KUTILMOQDA...</div><div class="pips-timer">Keyingi signal: <b id="timer-700">04:00:00</b></div></div>
+</div>
+<div class="detail-panel" id="pips-detail">Yuqoridagi <b>150, 250, 500 yoki 700 PIPS</b> tugmalaridan birini bosing — aniq Entry, Stop Loss va Take Profit ko'rinadi.</div>
+<div class="tabs">
+<button class="tab-btn active" onclick="openTab('tab-chart',this)">JONLI GRAFIK</button>
+<button class="tab-btn" onclick="openTab('tab-written',this)">YOZMA TAHLIL</button>
+<button class="tab-btn" onclick="openTab('tab-screen',this)">SKRINSHOT</button>
+<button class="tab-btn" onclick="openTab('tab-chat',this)">AI SAVOL-JAVOB</button>
+</div>
+<div id="tab-chart" class="tab-content active">
+<div class="chart-container"><div id="tv_chart" style="width:100%;height:100%;"></div></div>
+<h4 style="margin:5px 0 8px 0;color:#f0b90b;">📊 16 TA KUCHLI INDIKATOR HOLATI:</h4>
+<div class="ind-grid">
+<div class="ind-item"><span>1. EMA 9:</span><b id="i1">--</b></div>
+<div class="ind-item"><span>2. EMA 20:</span><b id="i2">--</b></div>
+<div class="ind-item"><span>3. EMA 50:</span><b id="i3">--</b></div>
+<div class="ind-item"><span>4. EMA 100:</span><b id="i4">--</b></div>
+<div class="ind-item"><span>5. EMA 200:</span><b id="i5">--</b></div>
+<div class="ind-item"><span>6. SMA 50:</span><b id="i6">--</b></div>
+<div class="ind-item"><span>7. RSI (14):</span><b id="i7">--</b></div>
+<div class="ind-item"><span>8. MACD (12,26):</span><b id="i8">--</b></div>
+<div class="ind-item"><span>9. Stochastic:</span><b id="i9">--</b></div>
+<div class="ind-item"><span>10. CCI (20):</span><b id="i10">--</b></div>
+<div class="ind-item"><span>11. Williams %R:</span><b id="i11">--</b></div>
+<div class="ind-item"><span>12. Bollinger:</span><b id="i12">--</b></div>
+<div class="ind-item"><span>13. Donchian:</span><b id="i13">--</b></div>
+<div class="ind-item"><span>14. Keltner:</span><b id="i14">--</b></div>
+<div class="ind-item"><span>15. ADX Trend:</span><b id="i15">--</b></div>
+<div class="ind-item"><span>16. VWAP / Hajm:</span><b id="i16">--</b></div>
+</div>
+</div>
+<div id="tab-written" class="tab-content">
+<div class="box"><h3 style="margin-top:0;color:#f0b90b;">📝 16 INDIKATOR ASOSIDA YOZMA TAHLIL</h3><div id="written-analysis" class="result-box" style="margin-top:0;">Bozor ma'lumotlari yuklanmoqda...</div></div>
+</div>
+<div id="tab-screen" class="tab-content">
+<div class="box"><h3 style="margin-top:0;color:#f0b90b;">📸 GRAFIK SKRINSHOTINI YUKLANG</h3><input type="file" id="imageInput" accept="image/*" style="color:white;width:100%;margin-bottom:8px;"><button class="btn-main" id="analyzeBtn" onclick="analyzeImage()">SNAYPER TAHLIL QILISH</button><div id="resultBox" class="result-box" style="display:none;"></div></div>
+</div>
+<div id="tab-chat" class="tab-content">
+<div class="box"><h3 style="margin-top:0;color:#f0b90b;">💬 AI TREYDER BILAN SAVOL-JAVOB</h3><div class="chat-box" id="chatBox"><div class="msg-ai">Assalomu alaykum! Savolingizni yozing (masalan: "Hozir BUY ochsam bo'ladimi?" yoki "Nega bozor to'xtab qoldi?").</div></div><div class="chat-input-row"><input type="text" id="chatInput" class="chat-input" placeholder="Savolingizni yozing..."><button class="btn-main" style="width:auto;margin-top:0;padding:0 15px;" onclick="sendChat()">Yuborish</button></div></div>
+</div>
+<script>
+const tvScript=document.createElement('script');
+tvScript.src=atob("aHR0cHM6Ly9zMy50cmFkaW5ndmlldy5jb20vdHYuanM=");
+tvScript.onload=()=>{new TradingView.widget({"autosize":true,"symbol":"FX:XAUUSD","interval":"15","timezone":"Asia/Tashkent","theme":"dark","style":"1","locale":"en","container_id":"tv_chart"});};
+document.head.appendChild(tvScript);
 
-        function updateCountdowns() {
-            const now = new Date(), mins = now.getMinutes(), secs = now.getSeconds(), hours = now.getHours();
-            document.getElementById('timer-150').innerText = formatTime((4 - (mins % 5)) * 60 + (59 - secs), false);
-            document.getElementById('timer-250').innerText = formatTime((14 - (mins % 15)) * 60 + (59 - secs), false);
-            document.getElementById('timer-500').innerText = formatTime((59 - mins) * 60 + (59 - secs), false);
-            document.getElementById('timer-700').innerText = formatTime(((3 - (hours % 4)) * 3600) + ((59 - mins) * 60) + (59 - secs), true);
-            let sess = "OSIYO";
-            if (hours >= 12 && hours < 17) sess = "LONDON";
-            else if (hours >= 17 && hours < 23) sess = "NYU-YORK";
-            document.getElementById('session-name').innerText = sess;
-        }
+let currentPrice=0,buyCount=0,sellCount=0,selectedPips=250,marketSummaryText="";
+function openTab(id,btn){document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById(id).classList.add('active');btn.classList.add('active');}
+function updateCountdowns(){
+const now=new Date(),m=now.getMinutes(),s=now.getSeconds(),h=now.getHours();
+document.getElementById('timer-150').innerText=fmt((4-(m%5))*60+(59-s),false);
+document.getElementById('timer-250').innerText=fmt((14-(m%15))*60+(59-s),false);
+document.getElementById('timer-500').innerText=fmt((59-m)*60+(59-s),false);
+document.getElementById('timer-700').innerText=fmt(((3-(h%4))*3600)+((59-m)*60)+(59-s),true);
+document.getElementById('session-name').innerText=(h>=12&&h<17)?"LONDON":((h>=17&&h<23)?"NYU-YORK":"OSIYO");
+}
+function fmt(sec,hr){const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60,p=n=>n<10?"0"+n:n;return hr?`${p(h)}:${p(m)}:${p(s)}`:`${p(m)}:${p(s)}`;}
+setInterval(updateCountdowns,1000);updateCountdowns();
 
-        function formatTime(totalSec, showHours) {
-            const h = Math.floor(totalSec / 3600), m = Math.floor((totalSec % 3600) / 60), s = totalSec % 60;
-            const pad = n => n < 10 ? "0" + n : n;
-            return showHours ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
-        }
-        setInterval(updateCountdowns, 1000); updateCountdowns();
+function calcEMA(d,p){const k=2/(p+1);let e=d[0];for(let i=1;i<d.length;i++)e=d[i]*k+e*(1-k);return e;}
+function calcSMA(d,p){return d.slice(-p).reduce((a,b)=>a+b,0)/p;}
+function calcRSI(d,p=14){let g=0,l=0;for(let i=d.length-p;i<d.length;i++){const x=d[i]-d[i-1];if(x>=0)g+=x;else l-=x;}return l===0?100:100-(100/(1+(g/p)/(l/p)));}
+function setInd(id,sig){const e=document.getElementById(id);e.innerText=sig;e.style.color=sig==="BUY"?"#0ecb81":(sig==="SELL"?"#f6465d":"#f0b90b");}
 
-        function calcEMA(data, period) {
-            const k = 2 / (period + 1); let ema = data[0];
-            for (let i = 1; i < data.length; i++) ema = data[i] * k + ema * (1 - k);
-            return ema;
-        }
-        function calcSMA(data, period) {
-            return data.slice(-period).reduce((a, b) => a + b, 0) / period;
-        }
-        function calcRSI(data, period = 14) {
-            let gains = 0, losses = 0;
-            for (let i = data.length - period; i < data.length; i++) {
-                const diff = data[i] - data[i - 1];
-                if (diff >= 0) gains += diff; else losses -= diff;
-            }
-            return losses === 0 ? 100 : 100 - (100 / (1 + (gains / period) / (losses / period)));
-        }
-        function setInd(id, sig) {
-            const el = document.getElementById(id); el.innerText = sig;
-            el.style.color = sig === "BUY" ? "#0ecb81" : (sig === "SELL" ? "#f6465d" : "#f0b90b");
-        }
+async function updateMarket(){
+try{
+const res=await fetch('/market'),json=await res.json(),c=json.candles;if(!c)return;
+const closes=c.map(x=>parseFloat(x[4])),highs=c.map(x=>parseFloat(x[2])),lows=c.map(x=>parseFloat(x[3])),vols=c.map(x=>parseFloat(x[5]));
+currentPrice=closes[closes.length-1];buyCount=0;sellCount=0;
+const vote=(b,s,id)=>{if(b){buyCount++;setInd(id,"BUY");}else if(s){sellCount++;setInd(id,"SELL");}else setInd(id,"NEUTRAL");};
+const e9=calcEMA(closes.slice(-30),9),e20=calcEMA(closes.slice(-60),20),e50=calcEMA(closes.slice(-120),50),e100=calcEMA(closes.slice(-200),100),e200=calcEMA(closes,200),s50=calcSMA(closes,50),s20=calcSMA(closes,20);
+vote(currentPrice>e9,currentPrice<e9,'i1');vote(currentPrice>e20,currentPrice<e20,'i2');vote(currentPrice>e50,currentPrice<e50,'i3');vote(currentPrice>e100,currentPrice<e100,'i4');vote(currentPrice>e200,currentPrice<e200,'i5');vote(currentPrice>s50,currentPrice<s50,'i6');
+const rsi=calcRSI(closes,14);vote(rsi>52&&rsi<70,rsi<48&&rsi>30,'i7');
+const macd=calcEMA(closes.slice(-40),12)-calcEMA(closes.slice(-60),26);vote(macd>0,macd<0,'i8');
+const h14=Math.max(...highs.slice(-14)),l14=Math.min(...lows.slice(-14)),st=((currentPrice-l14)/(h14-l14))*100;vote(st>50&&st<80,st<50&&st>20,'i9');
+const cci=(currentPrice-s20)/(0.015*Math.abs(h14-l14)/14);vote(cci>20,cci<-20,'i10');
+const wr=((h14-currentPrice)/(h14-l14))*-100;vote(wr>-50&&wr<-20,wr<-50&&wr>-80,'i11');
+vote(currentPrice>s20,currentPrice<s20,'i12');
+const midD=(Math.max(...highs.slice(-20))+Math.min(...lows.slice(-20)))/2;vote(currentPrice>midD,currentPrice<midD,'i13');
+vote(e20>s20,e20<s20,'i14');
+const str=Math.abs(e20-e50)>1.0;vote(str&&e20>e50,str&&e20<e50,'i15');
+const avgV=calcSMA(vols,20);vote(vols[vols.length-1]>avgV&&currentPrice>e9,vols[vols.length-1]>avgV&&currentPrice<e9,'i16');
+document.getElementById('live-price').innerText=currentPrice.toFixed(2)+" $";
+const sc=document.getElementById('score-badge');
+if(buyCount>=sellCount){sc.innerText=`BUY ${buyCount}/16`;sc.className=buyCount>=9?"buy":"wait";}else{sc.innerText=`SELL ${sellCount}/16`;sc.className=sellCount>=9?"sell":"wait";}
+updPips(150,8);updPips(250,10);updPips(500,12);updPips(700,14);selectPips(selectedPips);
+const dir=buyCount>=9?"YUQORIGA (BUY)":(sellCount>=9?"PASTGA (SELL)":"YONLAMA HARAKAT (KUTISH)");
+marketSummaryText=`XM XAU/USD NARX: ${currentPrice.toFixed(2)} $\nUMUMIY TREND: ${dir}\n16 INDIKATOR NATIJASI: ${buyCount} ta BUY | ${sellCount} ta SELL | ${16-buyCount-sellCount} ta NEUTRAL\nRSI (14): ${rsi.toFixed(1)} | EMA 20: ${e20.toFixed(2)} | EMA 50: ${e50.toFixed(2)}\n\nTAVSIYA: `+(buyCount>=10?`Kuchli o'sish trendi tasdiqlandi. Kirish: ${currentPrice.toFixed(2)}, SL: ${(currentPrice-10).toFixed(2)}, TP: ${(currentPrice+25).toFixed(2)} (+250 pips).`:sellCount>=10?`Kuchli pasayish trendi tasdiqlandi. Kirish: ${currentPrice.toFixed(2)}, SL: ${(currentPrice+10).toFixed(2)}, TP: ${(currentPrice-25).toFixed(2)} (+250 pips).`:`Hozircha 16 ta indikatordan yetarli tasdiq (kamida 10/16) yig'ilmadi. Keyingi shamcha yopilishini kuting.`);
+document.getElementById('written-analysis').innerText=marketSummaryText;
+}catch(e){}
+}
+function updPips(p,req){const b=document.getElementById(`btn-${p}`),s=document.getElementById(`sig-${p}`);b.classList.remove('active-buy','active-sell');if(buyCount>=req){s.innerText=`TAYYOR: BUY ↑ (${buyCount}/16)`;s.className="pips-status buy";b.classList.add('active-buy');}else if(sellCount>=req){s.innerText=`TAYYOR: SELL ↓ (${sellCount}/16)`;s.className="pips-status sell";b.classList.add('active-sell');}else{s.innerText=`KUTISH (${Math.max(buyCount,sellCount)}/${req} tasdiq)`;s.className="pips-status wait";}}
+function selectPips(p){selectedPips=p;if(!currentPrice)return;const dm=p/10,sm=dm*0.45,ib=buyCount>=sellCount,tp=ib?(currentPrice+dm):(currentPrice-dm),sl=ib?(currentPrice-sm):(currentPrice+sm);document.getElementById('pips-detail').innerHTML=`<b style="color:#f0b90b;">🎯 TANLANGAN MAQSAD: ${p} PIPS (${ib?'BUY ↑':'SELL ↓'})</b><br>• <b>KIRISH (Entry):</b> ${currentPrice.toFixed(2)} $<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(sm*10)} pips):</b> <span class="sell">${sl.toFixed(2)} $</span>`;}
+updateMarket();setInterval(updateMarket,10000);
 
-        async function updateMarket() {
-            try {
-                const res = await fetch('https://binance.com');
-                const candles = await res.json();
-                const closes = candles.map(c => parseFloat(c[4]));
-                const highs = candles.map(c => parseFloat(c[2]));
-                const lows = candles.map(c => parseFloat(c[3]));
-                const vols = candles.map(c => parseFloat(c[5]));
-                currentPrice = closes[closes.length - 1];
-                buyCount = 0; sellCount = 0;
-                const vote = (b, s, id) => {
-                    if (b) { buyCount++; setInd(id, "BUY"); }
-                    else if (s) { sellCount++; setInd(id, "SELL"); }
-                    else { setInd(id, "NEUTRAL"); }
-                };
-                const ema9 = calcEMA(closes.slice(-30), 9), ema20 = calcEMA(closes.slice(-60), 20);
-                const ema50 = calcEMA(closes.slice(-120), 50), ema100 = calcEMA(closes.slice(-200), 100);
-                const ema200 = calcEMA(closes, 200), sma50 = calcSMA(closes, 50), sma20 = calcSMA(closes, 20);
-                vote(currentPrice > ema9, currentPrice < ema9, 'i1');
-                vote(currentPrice > ema20, currentPrice < ema20, 'i2');
-                vote(currentPrice > ema50, currentPrice < ema50, 'i3');
-                vote(currentPrice > ema100, currentPrice < ema100, 'i4');
-                vote(currentPrice > ema200, currentPrice < ema200, 'i5');
-                vote(currentPrice > sma50, currentPrice < sma50, 'i6');
-                const rsi = calcRSI(closes, 14);
-                vote(rsi > 52 && rsi < 70, rsi < 48 && rsi > 30, 'i7');
-                const macd = calcEMA(closes.slice(-40), 12) - calcEMA(closes.slice(-60), 26);
-                vote(macd > 0, macd < 0, 'i8');
-                const h14 = Math.max(...highs.slice(-14)), l14 = Math.min(...lows.slice(-14));
-                const stoch = ((currentPrice - l14) / (h14 - l14)) * 100;
-                vote(stoch > 50 && stoch < 80, stoch < 50 && stoch > 20, 'i9');
-                const cci = (currentPrice - sma20) / (0.015 * Math.abs(h14 - l14) / 14);
-                vote(cci > 20, cci < -20, 'i10');
-                const willR = ((h14 - currentPrice) / (h14 - l14)) * -100;
-                vote(willR > -50 && willR < -20, willR < -50 && willR > -80, 'i11');
-                vote(currentPrice > sma20, currentPrice < sma20, 'i12');
-                const midDonchian = (Math.max(...highs.slice(-20)) + Math.min(...lows.slice(-20))) / 2;
-                vote(currentPrice > midDonchian, currentPrice < midDonchian, 'i13');
-                vote(ema20 > sma20, ema20 < sma20, 'i14');
-                const trendStrong = Math.abs(ema20 - ema50) > 1.0;
-                vote(trendStrong && ema20 > ema50, trendStrong && ema20 < ema50, 'i15');
-                const avgVol = calcSMA(vols, 20);
-                vote(vols[vols.length - 1] > avgVol && currentPrice > ema9, vols[vols.length - 1] > avgVol && currentPrice < ema9, 'i16');
-                document.getElementById('live-price').innerText = currentPrice.toFixed(2) + " $";
-                const scoreEl = document.getElementById('score-badge');
-                if (buyCount >= sellCount) {
-                    scoreEl.innerText = `BUY ${buyCount}/16`;
-                    scoreEl.className = buyCount >= 9 ? "buy" : "wait";
-                } else {
-                    scoreEl.innerText = `SELL ${sellCount}/16`;
-                    scoreEl.className = sellCount >= 9 ? "sell" : "wait";
-                }
-                updatePipsCard(150, 8); updatePipsCard(250, 10); updatePipsCard(500, 12); updatePipsCard(700, 14);
-                selectPips(selectedPips);
-                const dir = buyCount >= 9 ? "YUQORIGA (BUY)" : (sellCount >= 9 ? "PASTGA (SELL)" : "YONLAMA HARAKAT (KUTISH)");
-                marketSummaryText = `JORIY NARX: ${currentPrice.toFixed(2)} $\nUMUMIY TREND: ${dir}\n16 INDIKATOR NATIJASI: ${buyCount} ta BUY | ${sellCount} ta SELL | ${16 - buyCount - sellCount} ta NEUTRAL\nRSI (14): ${rsi.toFixed(1)} | EMA 20: ${ema20.toFixed(2)} | EMA 50: ${ema50.toFixed(2)}\n\nTAVSIYA: ` +
-                (buyCount >= 10 ? `Kuchli o'sish trendi tasdiqlandi. Kirish: ${currentPrice.toFixed(2)}, SL: ${(currentPrice - 10).toFixed(2)}, TP: ${(currentPrice + 25).toFixed(2)} (+250 pips).` :
-                 sellCount >= 10 ? `Kuchli pasayish trendi tasdiqlandi. Kirish: ${currentPrice.toFixed(2)}, SL: ${(currentPrice + 10).toFixed(2)}, TP: ${(currentPrice - 25).toFixed(2)} (+250 pips).` :
-                 `Hozircha 16 ta indikatordan yetarli tasdiq (kamida 10/16) yig'ilmadi. Yolg'on signalga tushmaslik uchun keyingi shamcha yopilishini kuting.`);
-                document.getElementById('written-analysis').innerText = marketSummaryText;
-            } catch (e) { console.log("Yangilanish kutilmoqda..."); }
-        }
-
-        function updatePipsCard(pips, reqScore) {
-            const btn = document.getElementById(`btn-${pips}`), sig = document.getElementById(`sig-${pips}`);
-            btn.classList.remove('active-buy', 'active-sell');
-            if (buyCount >= reqScore) { sig.innerText = `TAYYOR: BUY ↑ (${buyCount}/16)`; sig.className = "pips-status buy"; btn.classList.add('active-buy'); }
-            else if (sellCount >= reqScore) { sig.innerText = `TAYYOR: SELL ↓ (${sellCount}/16)`; sig.className = "pips-status sell"; btn.classList.add('active-sell'); }
-            else { sig.innerText = `KUTISH (${Math.max(buyCount, sellCount)}/${reqScore} tasdiq)`; sig.className = "pips-status wait"; }
-        }
-
-        function selectPips(pips) {
-            selectedPips = pips; if (!currentPrice) return;
-            const dollarMove = pips / 10, slMove = dollarMove * 0.45, isBuy = buyCount >= sellCount;
-            const tp = isBuy ? (currentPrice + dollarMove) : (currentPrice - dollarMove);
-            const sl = isBuy ? (currentPrice - slMove) : (currentPrice + slMove);
-            document.getElementById('pips-detail').innerHTML = `<b style="color:#f0b90b;">🎯 TANLANGAN MAQSAD: ${pips} PIPS (${isBuy ? 'BUY ↑' : 'SELL ↓'})</b><br>• <b>KIRISH (Entry):</b> ${currentPrice.toFixed(2)} $<br>• <b>TAKE PROFIT (+${pips} pips):</b> <span class="buy">${tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(slMove*10)} pips):</b> <span class="sell">${sl.toFixed(2)} $</span>`;
-        }
-
-        updateMarket(); setInterval(updateMarket, 10000);
-
-        async function analyzeImage() {
-            const input = document.getElementById('imageInput'), btn = document.getElementById('analyzeBtn'), resBox = document.getElementById('resultBox');
-            if (!input.files[0]) { alert("Avval skrinshot tanlang!"); return; }
-            btn.disabled = true; btn.innerText = "AI GRAFIKNI O'QIMOQDA... ⏳";
-            resBox.style.display = "block"; resBox.innerText = "Shamchalar va pips masofasi hisoblanmoqda...";
-            const formData = new FormData(); formData.append('image', input.files[0]);
-            try {
-                const res = await fetch('/analyze', { method: 'POST', body: formData });
-                const data = await res.json();
-                resBox.innerText = data.result ? data.result : "Xatolik: " + data.error;
-            } catch (err) { resBox.innerText = "Server xatosi: " + err; }
-            finally { btn.disabled = false; btn.innerText = "SNAYPER TAHLIL QILISH"; }
-        }
-
-        async function sendChat() {
-            const input = document.getElementById('chatInput'), chatBox = document.getElementById('chatBox'), text = input.value.trim();
-            if (!text) return;
-            chatBox.innerHTML += `<div class="msg-user">${text}</div>`;
-            input.value = ""; chatBox.scrollTop = chatBox.scrollHeight;
-            try {
-                const res = await fetch('/chat', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: text, market_info: marketSummaryText })
-                });
-                const data = await res.json();
-                chatBox.innerHTML += `<div class="msg-ai">${data.reply}</div>`;
-                chatBox.scrollTop = chatBox.scrollHeight;
-            } catch (err) { chatBox.innerHTML += `<div class="msg-ai">Xatolik yuz berdi.</div>`; }
-        }
-    </script>
+async function analyzeImage(){
+const inp=document.getElementById('imageInput'),btn=document.getElementById('analyzeBtn'),box=document.getElementById('resultBox');
+const f=inp.files.item(0);if(!f){alert("Avval skrinshot tanlang!");return;}
+btn.disabled=true;btn.innerText="AI GRAFIKNI O'QIMOQDA... ⏳";box.style.display="block";box.innerText="Shamchalar va pips masofasi hisoblanmoqda...";
+const fd=new FormData();fd.append('image',f);
+try{const r=await fetch('/analyze',{method:'POST',body:fd}),d=await r.json();box.innerText=d.result?d.result:"Xatolik: "+d.error;}catch(e){box.innerText="Server xatosi: "+e;}finally{btn.disabled=false;btn.innerText="SNAYPER TAHLIL QILISH";}
+}
+async function sendChat(){
+const inp=document.getElementById('chatInput'),cb=document.getElementById('chatBox'),t=inp.value.trim();if(!t)return;
+cb.innerHTML+=`<div class="msg-user">${t}</div>`;inp.value="";cb.scrollTop=cb.scrollHeight;
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,market_info:marketSummaryText})}),d=await r.json();cb.innerHTML+=`<div class="msg-ai">${d.reply}</div>`;cb.scrollTop=cb.scrollHeight;}catch(e){cb.innerHTML+=`<div class="msg-ai">Xatolik yuz berdi.</div>`;}
+}
+</script>
 </body>
 </html>
