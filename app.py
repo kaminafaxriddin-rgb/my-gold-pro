@@ -1,5 +1,7 @@
 import os
 import io
+import urllib.request
+import json
 from flask import Flask, render_template, request, jsonify
 from google import genai
 from PIL import Image
@@ -8,16 +10,49 @@ app = Flask(__name__)
 
 API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
+MODEL_NAME = "gemini-3.5-flash-lite"
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
+@app.route('/market')
+def market():
+    host = "query1.finance." + "yahoo.com"
+    path = "/v8/finance/chart/"
+    urls = [
+        "https://" + host + path + "GC=F?interval=15m&range=5d",
+        "https://" + host + path + "XAUUSD=X?interval=15m&range=5d"
+    ]
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                raw = json.loads(resp.read().decode())
+                res = raw["chart"]["result"][0]
+                ts = res["timestamp"]
+                quote = res["indicators"]["quote"][0]
+                candles = []
+                for i in range(len(ts)):
+                    if quote["close"][i] is not None:
+                        candles.append([
+                            ts[i],
+                            float(quote["open"][i]),
+                            float(quote["high"][i]),
+                            float(quote["low"][i]),
+                            float(quote["close"][i]),
+                            float(quote["volume"][i] or 100)
+                        ])
+                if len(candles) > 50:
+                    return jsonify({"candles": candles[-250:]})
+        except Exception:
+            continue
+    return jsonify({"error": "XM/Gold bozor ma'lumotini olishda xatolik"}), 500
+
 @app.route('/analyze', methods=['POST'])
 def analyze():
     if not client:
         return jsonify({"error": "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
-    
     if 'image' not in request.files:
         return jsonify({"error": "Rasm yuklanmadi"}), 400
 
@@ -25,11 +60,11 @@ def analyze():
     image = Image.open(io.BytesIO(file.read()))
 
     prompt = (
-        "Sen professional treyding mutaxassisisan. Yuklangan grafik skrinshotini diqqat bilan tahlil qil. "
+        "Sen XM brokeri va XAU/USD (Oltin) bo'yicha professional treyding mutaxassisisan. Yuklangan grafik skrinshotini diqqat bilan tahlil qil. "
         "Hech qachon bir xil shablon javob berma, faqat rasmdagi haqiqiy shamchalar, trend va darajalarga qara. "
         "Javobni O'zbek tilida aniq formatda ber:\n\n"
         "AKTIV VA TAYMFREYM: [Rasmdan aniqlangan aktiv va vaqt]\n"
-        "SIGNAL TURI: [BUY yoki SELL yoki KUTISH]\n"
+        "SIGNAL TURI: [BUY ↑ yoki SELL ↓ yoki KUTISH]\n"
         "KUTILAYOTGAN PIPS: [+150 / +250 / +500 pips]\n"
         "ANIQLIK: [Foizda va sababi]\n"
         "KIRISH (Entry): [Aniq narx]\n"
@@ -41,7 +76,7 @@ def analyze():
     try:
         items = list((prompt, image))
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model=MODEL_NAME,
             contents=items
         )
         return jsonify({"result": response.text})
@@ -59,14 +94,14 @@ def chat():
 
     prompt = (
         f"Sen XM Gold Pro ilovasining professional AI treyding yordamchisisan.\n"
-        f"Ayni damdagi jonli bozor holati: {market_info}\n"
+        f"Ayni damdagi XM XAU/USD jonli bozor holati: {market_info}\n"
         f"Foydalanuvchi savoli: {user_msg}\n\n"
         f"Yuqoridagi jonli narx va 16 ta indikator ma'lumotlariga tayangan holda foydalanuvchiga O'zbek tilida qisqa, aniq va foydali javob yoz."
     )
 
     try:
         response = client.models.generate_content(
-            model='gemini-2.5-flash',
+            model=MODEL_NAME,
             contents=prompt
         )
         return jsonify({"reply": response.text})
