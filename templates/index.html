@@ -94,7 +94,7 @@ tvScript.src=atob("aHR0cHM6Ly9zMy50cmFkaW5ndmlldy5jb20vdHYuanM=");
 tvScript.onload=()=>{new TradingView.widget({"autosize":true,"symbol":"FX:XAUUSD","interval":"15","timezone":"Asia/Tashkent","theme":"dark","style":"1","locale":"en","container_id":"tv_chart"});};
 document.head.appendChild(tvScript);
 
-let currentPrice=0,buyCount=0,sellCount=0,selectedPips=250,marketSummaryText="";
+let currentPrice=0,buyCount=0,sellCount=0,selectedPips=250,marketSummaryText="",exactTradePlan="";
 function openTab(id,btn){document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById(id).classList.add('active');btn.classList.add('active');}
 function updateCountdowns(){
 const now=new Date(),m=now.getMinutes(),s=now.getSeconds(),h=now.getHours();
@@ -115,8 +115,8 @@ function setInd(id,sig){const e=document.getElementById(id);e.innerText=sig;e.st
 async function updateMarket(){
 try{
 const res=await fetch('/market'),json=await res.json(),c=json.candles;if(!c)return;
-const closes=c.map(x=>parseFloat(x[4])),highs=c.map(x=>parseFloat(x[2])),lows=c.map(x=>parseFloat(x[3])),vols=c.map(x=>parseFloat(x[5]));
-currentPrice=closes[closes.length-1];buyCount=0;sellCount=0;
+const closes=c.map(x=>parseFloat(x.at(4))),highs=c.map(x=>parseFloat(x.at(2))),lows=c.map(x=>parseFloat(x.at(3))),vols=c.map(x=>parseFloat(x.at(5)));
+currentPrice=closes.at(-1);buyCount=0;sellCount=0;
 const vote=(b,s,id)=>{if(b){buyCount++;setInd(id,"BUY");}else if(s){sellCount++;setInd(id,"SELL");}else setInd(id,"NEUTRAL");};
 const e9=calcEMA(closes.slice(-30),9),e20=calcEMA(closes.slice(-60),20),e50=calcEMA(closes.slice(-120),50),e100=calcEMA(closes.slice(-200),100),e200=calcEMA(closes,200),s50=calcSMA(closes,50),s20=calcSMA(closes,20);
 vote(currentPrice>e9,currentPrice<e9,'i1');vote(currentPrice>e20,currentPrice<e20,'i2');vote(currentPrice>e50,currentPrice<e50,'i3');vote(currentPrice>e100,currentPrice<e100,'i4');vote(currentPrice>e200,currentPrice<e200,'i5');vote(currentPrice>s50,currentPrice<s50,'i6');
@@ -129,18 +129,23 @@ vote(currentPrice>s20,currentPrice<s20,'i12');
 const midD=(Math.max(...highs.slice(-20))+Math.min(...lows.slice(-20)))/2;vote(currentPrice>midD,currentPrice<midD,'i13');
 vote(e20>s20,e20<s20,'i14');
 const str=Math.abs(e20-e50)>1.0;vote(str&&e20>e50,str&&e20<e50,'i15');
-const avgV=calcSMA(vols,20);vote(vols[vols.length-1]>avgV&&currentPrice>e9,vols[vols.length-1]>avgV&&currentPrice<e9,'i16');
+const avgV=calcSMA(vols,20);vote(vols.at(-1)>avgV&&currentPrice>e9,vols.at(-1)>avgV&&currentPrice<e9,'i16');
 document.getElementById('live-price').innerText=currentPrice.toFixed(2)+" $";
 const sc=document.getElementById('score-badge');
 if(buyCount>=sellCount){sc.innerText=`BUY ${buyCount}/16`;sc.className=buyCount>=9?"buy":"wait";}else{sc.innerText=`SELL ${sellCount}/16`;sc.className=sellCount>=9?"sell":"wait";}
 updPips(150,8);updPips(250,10);updPips(500,12);updPips(700,14);selectPips(selectedPips);
 const dir=buyCount>=9?"YUQORIGA (BUY)":(sellCount>=9?"PASTGA (SELL)":"YONLAMA HARAKAT (KUTISH)");
-marketSummaryText=`XM XAU/USD NARX: ${currentPrice.toFixed(2)} $\nUMUMIY TREND: ${dir}\n16 INDIKATOR NATIJASI: ${buyCount} ta BUY | ${sellCount} ta SELL | ${16-buyCount-sellCount} ta NEUTRAL\nRSI (14): ${rsi.toFixed(1)} | EMA 20: ${e20.toFixed(2)} | EMA 50: ${e50.toFixed(2)}\n\nTAVSIYA: `+(buyCount>=10?`Kuchli o'sish trendi tasdiqlandi. Kirish: ${currentPrice.toFixed(2)}, SL: ${(currentPrice-10).toFixed(2)}, TP: ${(currentPrice+25).toFixed(2)} (+250 pips).`:sellCount>=10?`Kuchli pasayish trendi tasdiqlandi. Kirish: ${currentPrice.toFixed(2)}, SL: ${(currentPrice+10).toFixed(2)}, TP: ${(currentPrice-25).toFixed(2)} (+250 pips).`:`Hozircha 16 ta indikatordan yetarli tasdiq (kamida 10/16) yig'ilmadi. Keyingi shamcha yopilishini kuting.`);
+marketSummaryText=`XM XAU/USD NARX: ${currentPrice.toFixed(2)} $\nUMUMIY TREND: ${dir}\n16 INDIKATOR NATIJASI: ${buyCount} ta BUY | ${sellCount} ta SELL | ${16-buyCount-sellCount} ta NEUTRAL\nRSI (14): ${rsi.toFixed(1)} | EMA 20: ${e20.toFixed(2)} | EMA 50: ${e50.toFixed(2)}\n\n${exactTradePlan}`;
 document.getElementById('written-analysis').innerText=marketSummaryText;
 }catch(e){}
 }
 function updPips(p,req){const b=document.getElementById(`btn-${p}`),s=document.getElementById(`sig-${p}`);b.classList.remove('active-buy','active-sell');if(buyCount>=req){s.innerText=`TAYYOR: BUY ↑ (${buyCount}/16)`;s.className="pips-status buy";b.classList.add('active-buy');}else if(sellCount>=req){s.innerText=`TAYYOR: SELL ↓ (${sellCount}/16)`;s.className="pips-status sell";b.classList.add('active-sell');}else{s.innerText=`KUTISH (${Math.max(buyCount,sellCount)}/${req} tasdiq)`;s.className="pips-status wait";}}
-function selectPips(p){selectedPips=p;if(!currentPrice)return;const dm=p/10,sm=dm*0.45,ib=buyCount>=sellCount,tp=ib?(currentPrice+dm):(currentPrice-dm),sl=ib?(currentPrice-sm):(currentPrice+sm);document.getElementById('pips-detail').innerHTML=`<b style="color:#f0b90b;">🎯 TANLANGAN MAQSAD: ${p} PIPS (${ib?'BUY ↑':'SELL ↓'})</b><br>• <b>KIRISH (Entry):</b> ${currentPrice.toFixed(2)} $<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(sm*10)} pips):</b> <span class="sell">${sl.toFixed(2)} $</span>`;}
+function selectPips(p){
+selectedPips=p;if(!currentPrice)return;
+const dm=p/10,sm=dm*0.45,ib=buyCount>=sellCount,tp=ib?(currentPrice+dm):(currentPrice-dm),sl=ib?(currentPrice-sm):(currentPrice+sm),dt=ib?'BUY ↑':'SELL ↓';
+document.getElementById('pips-detail').innerHTML=`<b style="color:#f0b90b;">🎯 TANLANGAN MAQSAD: ${p} PIPS (${dt})</b><br>• <b>KIRISH (Entry):</b> ${currentPrice.toFixed(2)} $<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(sm*10)} pips):</b> <span class="sell">${sl.toFixed(2)} $</span>`;
+exactTradePlan=`TAVSIYA ETILGAN SAVDO REJASI (EKRANDAGI BILAN BIR XIL):\n- Yo'nalish: ${dt}\n- Maqsad: ${p} PIPS\n- Kirish (Entry): ${currentPrice.toFixed(2)} $\n- Take Profit (TP): ${tp.toFixed(2)} $ (+${p} pips)\n- Stop Loss (SL): ${sl.toFixed(2)} $ (-${Math.round(sm*10)} pips)\nDIQQAT: AI javobida faqat va faqat aynan shu raqamlarni yoz, boshqa raqam to'qima!`;
+}
 updateMarket();setInterval(updateMarket,10000);
 
 async function analyzeImage(){
@@ -153,7 +158,7 @@ try{const r=await fetch('/analyze',{method:'POST',body:fd}),d=await r.json();box
 async function sendChat(){
 const inp=document.getElementById('chatInput'),cb=document.getElementById('chatBox'),t=inp.value.trim();if(!t)return;
 cb.innerHTML+=`<div class="msg-user">${t}</div>`;inp.value="";cb.scrollTop=cb.scrollHeight;
-try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,market_info:marketSummaryText})}),d=await r.json();cb.innerHTML+=`<div class="msg-ai">${d.reply}</div>`;cb.scrollTop=cb.scrollHeight;}catch(e){cb.innerHTML+=`<div class="msg-ai">Xatolik yuz berdi.</div>`;}
+try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,market_info:marketSummaryText+"\n"+exactTradePlan})}),d=await r.json();cb.innerHTML+=`<div class="msg-ai">${d.reply}</div>`;cb.scrollTop=cb.scrollHeight;}catch(e){cb.innerHTML+=`<div class="msg-ai">Xatolik yuz berdi.</div>`;}
 }
 </script>
 </body>
