@@ -2,6 +2,7 @@ import os
 import io
 import urllib.request
 import json
+from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, render_template, request, jsonify, send_file
 from google import genai
 from PIL import Image
@@ -31,9 +32,7 @@ def ask_gemini(contents):
         "gemini-2.5-flash",
         "gemini-2.5-pro",
         "gemini-2.0-flash",
-        "gemini-2.0-flash-lite",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro"
+        "gemini-2.0-flash-lite"
     ]
     all_candidates = list(dict.fromkeys(models_to_try + fallback))
 
@@ -48,9 +47,9 @@ def ask_gemini(contents):
             continue
     return None, last_err
 
-def fetch_tf_candles(interval, rng, spot_price):
+def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F"):
     host = "query1.finance." + "yahoo.com"
-    url = f"https://{host}/v8/finance/chart/GC=F?interval={interval}&range={rng}"
+    url = f"https://{host}/v8/finance/chart/{symbol}?interval={interval}&range={rng}"
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=8) as resp:
         raw = json.loads(resp.read().decode())
@@ -77,6 +76,109 @@ def fetch_tf_candles(interval, rng, spot_price):
                 c[3] -= diff
                 c[4] -= diff
         return candles
+
+def ema_val(data, p):
+    k = 2.0 / (p + 1)
+    e = data[0]
+    for x in data[1:]:
+        e = x * k + e * (1 - k)
+    return e
+
+def rsi_val(data, p=14):
+    g, l = 0.0, 0.0
+    for i in range(len(data) - p, len(data)):
+        d = data[i] - data[i - 1]
+        if d >= 0:
+            g += d
+        else:
+            l -= d
+    return 100.0 if l == 0 else 100.0 - (100.0 / (1.0 + (g / p) / (l / p)))
+
+XM_ASSETS = [
+    {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "pip_usd": 1.0, "tp_pips": 250},
+    {"xm": "SILVER# (XAGUSD)", "yf": "SI=F", "pip": 0.01, "dec": 3, "pip_usd": 5.0, "tp_pips": 80},
+    {"xm": "OIL# (USOIL)", "yf": "CL=F", "pip": 0.01, "dec": 2, "pip_usd": 1.0, "tp_pips": 120},
+    {"xm": "EURUSD#", "yf": "EURUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "tp_pips": 45},
+    {"xm": "GBPUSD#", "yf": "GBPUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "tp_pips": 55},
+    {"xm": "USDJPY#", "yf": "JPY=X", "pip": 0.01, "dec": 3, "pip_usd": 6.8, "tp_pips": 50},
+    {"xm": "GBPJPY#", "yf": "GBPJPY=X", "pip": 0.01, "dec": 3, "pip_usd": 6.8, "tp_pips": 70},
+    {"xm": "US30# (Dow)", "yf": "YM=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 200},
+    {"xm": "US100# (Nasdaq)", "yf": "NQ=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 150},
+    {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 800}
+]
+
+def scan_single_asset(item):
+    try:
+        candles = fetch_tf_candles("15m", "5d", None, item["yf"])
+        if len(candles) < 55:
+            return None
+        closes = [c[4] for c in candles[:-1]]
+        highs = [c[2] for c in candles[:-1]]
+        lows = [c[3] for c in candles[:-1]]
+        opens = [c[1] for c in candles[:-1]]
+        last_c = closes[-1]
+        last_o = opens[-1]
+
+        e9 = ema_val(closes[-30:], 9)
+        e20 = ema_val(closes[-60:], 20)
+        e50 = ema_val(closes[-120:], 50)
+        sma20 = sum(closes[-20:]) / 20.0
+        rsi = rsi_val(closes, 14)
+        macd = ema_val(closes[-40:], 12) - ema_val(closes[-60:], 26)
+        h14 = max(highs[-14:])
+        l14 = min(lows[-14:])
+        stoch = ((last_c - l14) / (h14 - l14) * 100) if h14 != l14 else 50
+
+        checks = [
+            (last_c > e9, last_c < e9),
+            (last_c > e20, last_c < e20),
+            (last_c > e50, last_c < e50),
+            (last_c > sma20, last_c < sma20),
+            (e9 > e20, e9 < e20),
+            (e20 > e50, e20 < e50),
+            (52 < rsi < 74, 26 < rsi < 48),
+            (macd > 0, macd < 0),
+            (52 < stoch < 82, 18 < stoch < 48),
+            (last_c > last_o, last_c < last_o)
+        ]
+        buy_score = sum(1 for b, _ in checks if b)
+        sell_score = sum(1 for _, s in checks if s)
+
+        atr_vals = [highs[i] - lows[i] for i in range(-14, 0)]
+        atr = sum(atr_vals) / len(atr_vals)
+        dyn_pips = max(int(item["tp_pips"] * 0.6), min(int(item["tp_pips"] * 1.5), int((atr * 2.5) / item["pip"])))
+        sl_pips = max(10, int(dyn_pips * 0.5))
+
+        signal = "WAIT"
+        acc = max(buy_score, sell_score) * 10
+        if buy_score >= 7 and buy_score > sell_score:
+            signal = "BUY"
+            acc = buy_score * 10
+            tp = last_c + dyn_pips * item["pip"]
+            sl = last_c - sl_pips * item["pip"]
+        elif sell_score >= 7 and sell_score > buy_score:
+            signal = "SELL"
+            acc = sell_score * 10
+            tp = last_c - dyn_pips * item["pip"]
+            sl = last_c + sl_pips * item["pip"]
+        else:
+            tp = last_c
+            sl = last_c
+
+        dec = item["dec"]
+        return {
+            "name": item["xm"],
+            "signal": signal,
+            "accuracy": acc,
+            "price": round(last_c, dec),
+            "tp": round(tp, dec),
+            "sl": round(sl, dec),
+            "tp_pips": dyn_pips,
+            "sl_pips": sl_pips,
+            "pip_usd": item["pip_usd"]
+        }
+    except Exception:
+        return None
 
 @app.route('/')
 def index():
@@ -132,6 +234,14 @@ def market():
     except Exception as e:
         return jsonify({"error": f"Bozor ma'lumotida xato: {str(e)}"}), 500
 
+@app.route('/scan')
+def scan_markets():
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        results = list(ex.map(scan_single_asset, XM_ASSETS))
+    valid = [r for r in results if r is not None]
+    valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["accuracy"]))
+    return jsonify({"markets": valid})
+
 @app.route('/analyze', methods=['POST'])
 def analyze():
     if not client:
@@ -165,28 +275,6 @@ def analyze():
     if text:
         return jsonify({"result": text})
     return jsonify({"error": f"AI tahlil xatosi: {err}"}), 500
-
-@app.route('/chat', methods=['POST'])
-def chat():
-    if not client:
-        return jsonify({"reply": "Xatolik: Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
-
-    data = request.get_json(silent=True) or {}
-    user_msg = data.get("message", "")
-    market_info = data.get("market_info", "")
-
-    prompt = (
-        f"Sen XM Gold Pro ilovasining professional moliya va treyding bo'yicha AI maslahatchisisan.\n"
-        f"Ilovadagi joriy XM GOLD# jonli bozor holati (agar foydalanuvchi oltin haqida so'rasa foydalan):\n{market_info}\n\n"
-        f"Foydalanuvchi savoli: {user_msg}\n\n"
-        f"Qoida: Agar foydalanuvchi Oltin (XM GOLD#) haqida so'rasa, yuqoridagi jonli ma'lumotlarga tayanib javob ber. "
-        f"Agar Bitcoin (BTC), kriptovalyuta, boshqa valyutalar yoki umumiy mavzuda savol bersa, erkin va professional tarzda O'zbek tilida aniq javob ber."
-    )
-
-    text, err = ask_gemini(prompt)
-    if text:
-        return jsonify({"reply": text})
-    return jsonify({"reply": f"AI javob berishda xatolik: {err}"}), 500
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
