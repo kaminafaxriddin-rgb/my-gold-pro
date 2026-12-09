@@ -26,7 +26,7 @@ body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0
 .pips-progress{font-size:11px;color:#eaecef;background:#0b0e11;padding:4px 6px;border-radius:5px;border:1px solid #2b3139;margin-bottom:4px;}
 .pips-timer{font-size:11px;color:#848e9c;font-family:monospace;}
 .detail-box{background:#1e2329;border:1px solid #f0b90b;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;line-height:1.5;}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px;}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px;}
 .tab-btn{background:#1e2329;color:#848e9c;border:1px solid #2b3139;padding:9px 4px;border-radius:6px;font-weight:bold;font-size:11px;cursor:pointer;}
 .tab-btn.active{background:#f0b90b;color:#000;border-color:#f0b90b;}
 .tab-content{display:none;}.tab-content.active{display:block;}
@@ -35,11 +35,20 @@ body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0
 .ind-item{background:#181a20;padding:5px 7px;border-radius:4px;border:1px solid #2b3139;display:flex;justify-content:space-between;}
 .btn{background:#f0b90b;color:#000;font-weight:bold;border:none;padding:11px;border-radius:6px;width:100%;font-size:14px;cursor:pointer;margin-top:8px;}
 .btn-reset{background:#2b3139;color:#f6465d;border:1px solid #f6465d;padding:4px 8px;border-radius:4px;font-size:11px;cursor:pointer;margin-top:6px;}
-.chat-box{height:210px;overflow-y:auto;background:#0b0e11;padding:10px;border-radius:6px;border:1px solid #2b3139;margin-bottom:8px;font-size:13px;}
-.msg-user{background:#2b3139;padding:7px 10px;border-radius:6px;margin-bottom:6px;text-align:right;}
-.msg-ai{background:#1e2329;border-left:3px solid #f0b90b;padding:7px 10px;border-radius:6px;margin-bottom:6px;white-space:pre-line;}
-input[type="text"],input[type="file"]{width:100%;padding:9px;background:#0b0e11;color:#fff;border:1px solid #2b3139;border-radius:6px;box-sizing:border-box;}
+input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e11;color:#fff;border:1px solid #2b3139;border-radius:6px;box-sizing:border-box;}
 #resultBox{background:#0b0e11;padding:12px;border-radius:6px;border:1px solid #f0b90b;margin-top:10px;white-space:pre-line;font-size:13px;line-height:1.5;display:none;}
+.scan-inputs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}
+.scan-card{background:#0b0e11;border:1px solid #2b3139;border-left:4px solid #848e9c;border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px;line-height:1.5;}
+.scan-card.BUY{border-left-color:#0ecb81;background:#0f241d;}
+.scan-card.SELL{border-left-color:#f6465d;background:#261317;}
+.scan-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px;}
+.badge{padding:2px 7px;border-radius:4px;font-weight:bold;font-size:11px;}
+.badge.BUY{background:#0ecb81;color:#000;}.badge.SELL{background:#f6465d;color:#fff;}.badge.WAIT{background:#2b3139;color:#f0b90b;}
+.stat-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:10px;text-align:center;}
+.stat-card{background:#0b0e11;padding:7px 4px;border-radius:6px;border:1px solid #2b3139;}
+.stat-card small{display:block;font-size:10px;color:#848e9c;}
+.hist-item{background:#0b0e11;padding:8px 10px;border-radius:6px;border-left:3px solid #0ecb81;margin-bottom:6px;font-size:12px;line-height:1.4;}
+.hist-item.sl{border-left-color:#f6465d;}
 </style>
 </head>
 <body>
@@ -88,9 +97,10 @@ input[type="text"],input[type="file"]{width:100%;padding:9px;background:#0b0e11;
 
 <div class="tabs">
   <button class="tab-btn active" onclick="openTab('tab-chart',this)">JONLI GRAFIK</button>
+  <button class="tab-btn" onclick="openTab('tab-scanner',this)">BOZOR SKANERI</button>
+  <button class="tab-btn" onclick="openTab('tab-history',this)">SIGNALLAR TARIXI</button>
   <button class="tab-btn" onclick="openTab('tab-written',this)">YOZMA TAHLIL</button>
   <button class="tab-btn" onclick="openTab('tab-screen',this)">SKRINSHOT</button>
-  <button class="tab-btn" onclick="openTab('tab-chat',this)">AI SAVOL-JAVOB</button>
 </div>
 
 <div id="tab-chart" class="tab-content active">
@@ -118,6 +128,44 @@ input[type="text"],input[type="file"]{width:100%;padding:9px;background:#0b0e11;
   </div>
 </div>
 
+<div id="tab-scanner" class="tab-content">
+  <div class="box">
+    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">XM BOZORLAR SKANERI (% | LOT | PIPS)</h3>
+    <div class="scan-inputs">
+      <div>
+        <small style="color:#848e9c;font-size:11px;">XM Balansingiz ($):</small>
+        <input type="number" id="scan-bal" value="100" oninput="renderScanResults()">
+      </div>
+      <div>
+        <small style="color:#848e9c;font-size:11px;">Savdo riski (%):</small>
+        <input type="number" id="scan-risk" value="2" oninput="renderScanResults()">
+      </div>
+    </div>
+    <button id="scanBtn" class="btn" style="margin-top:0;margin-bottom:10px;" onclick="runScanner()">🔍 BARCHA XM BOZORLARNI TEKSHIRISH</button>
+    <div id="scan-results">
+      <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Tugmani bosing — 10 ta asosiy XM bozoridan tayyor kirish nuqtalari topiladi.</div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-history" class="tab-content">
+  <div class="box">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h3 style="margin:0;color:#f0b90b;font-size:15px;">SIGNALLAR TARIXI VA STATISTIKA</h3>
+      <button class="btn-reset" style="margin-top:0;" onclick="clearHistory()">Tozalash</button>
+    </div>
+    <div class="stat-bar">
+      <div class="stat-card"><small>JAMI</small><b id="st-total">0</b></div>
+      <div class="stat-card"><small>YUTUQ (TP)</small><b id="st-win" class="buy">0</b></div>
+      <div class="stat-card"><small>ZARAR (SL)</small><b id="st-loss" class="sell">0</b></div>
+      <div class="stat-card"><small>ANIQLIK</small><b id="st-rate" style="color:#f0b90b;">0%</b></div>
+    </div>
+    <div id="history-list" style="max-height:280px;overflow-y:auto;">
+      <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Hozircha yopilgan signallar yo'q. TP yoki SL urilganda avtomatik shu yerga tushadi.</div>
+    </div>
+  </div>
+</div>
+
 <div id="tab-written" class="tab-content">
   <div class="box">
     <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">XM GOLD# ANIQ SNAYPER TAHLILI</h3>
@@ -131,19 +179,6 @@ input[type="text"],input[type="file"]{width:100%;padding:9px;background:#0b0e11;
     <input type="file" id="imageInput" accept="image/*">
     <button id="analyzeBtn" class="btn" onclick="analyzeImage()">SNAYPER TAHLIL QILISH</button>
     <div id="resultBox"></div>
-  </div>
-</div>
-
-<div id="tab-chat" class="tab-content">
-  <div class="box">
-    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">JONLI BOZOR BO'YICHA AI MASLAHATCHI</h3>
-    <div id="chatBox" class="chat-box">
-      <div class="msg-ai">Salom! Faqat eng kuchli (13/16) va katta trendga mos snayper signallarni kuzatyapman. Savol bering!</div>
-    </div>
-    <div style="display:flex;gap:5px;">
-      <input type="text" id="chatInput" placeholder="Savol yozing..." onkeypress="if(event.key==='Enter')sendChat()">
-      <button class="btn" style="width:85px;margin-top:0;" onclick="sendChat()">Yuborish</button>
-    </div>
   </div>
 </div>
 
@@ -174,10 +209,47 @@ if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Ovoz
 else{b.innerText="🔇 OVOZNI YOQISH";b.classList.remove('on');if(currentAudio)currentAudio.pause();}
 }
 
-let currentPrice=0,selectedPips=250,marketSummaryText="";
+let currentPrice=0,selectedPips=250,lastScanData=[];
 let activeTrades=JSON.parse(localStorage.getItem('xm_gold_trades'))||{150:null,250:null,500:null,700:null};
+let tradeHistory=JSON.parse(localStorage.getItem('xm_gold_history'))||[];
 
 function saveTrades(){localStorage.setItem('xm_gold_trades',JSON.stringify(activeTrades));}
+function saveHistory(){localStorage.setItem('xm_gold_history',JSON.stringify(tradeHistory));renderHistory();}
+
+function addHistoryRecord(pips,tr,resultType,exitPrice,pipsResult){
+const nowStr=new Date().toLocaleString("uz-UZ",{timeZone:"Asia/Tashkent",hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
+tradeHistory.unshift({time:nowStr,pips:pips,dir:tr.dir,entry:tr.entry.toFixed(2),exit:exitPrice.toFixed(2),res:resultType,gain:pipsResult});
+if(tradeHistory.length>50)tradeHistory.pop();
+saveHistory();
+}
+
+function renderHistory(){
+const list=document.getElementById('history-list');
+const total=tradeHistory.length;
+const wins=tradeHistory.filter(x=>x.res==="TP").length;
+const losses=tradeHistory.filter(x=>x.res==="SL").length;
+const rate=total>0?Math.round((wins/total)*100):0;
+document.getElementById('st-total').innerText=total;
+document.getElementById('st-win').innerText=wins;
+document.getElementById('st-loss').innerText=losses;
+document.getElementById('st-rate').innerText=rate+"%";
+if(total===0){
+list.innerHTML=`<div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Hozircha yopilgan signallar yo'q. TP yoki SL urilganda avtomatik shu yerga tushadi.</div>`;
+return;
+}
+list.innerHTML=tradeHistory.map(h=>{
+const isWin=h.res==="TP";
+return `<div class="hist-item ${isWin?'':'sl'}">
+<div style="display:flex;justify-content:space-between;">
+<b>${h.pips} PIPS (${h.dir}) — <span class="${isWin?'buy':'sell'}">${isWin?'✅ TAKE PROFIT':'❌ STOP LOSS'} (${h.gain>=0?'+':''}${h.gain} pips)</span></b>
+<span style="color:#848e9c;">${h.time}</span>
+</div>
+<div style="color:#eaecef;margin-top:2px;">Kirish: <b>${h.entry} $</b> ➔ Yopilish: <b>${h.exit} $</b></div>
+</div>`;
+}).join("");
+}
+
+function clearHistory(){if(confirm("Barcha signallar tarixini o'chirasizmi?")){tradeHistory=[];saveHistory();}}
 function resetTrade(p){activeTrades[p]=null;saveTrades();updateMarket();}
 function openTab(id,btn){document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));document.getElementById(id).classList.add('active');btn.classList.add('active');}
 
@@ -230,12 +302,14 @@ let tr=activeTrades[pips];
 if(tr&&tr.status==="ACTIVE"){
 const mv=tr.dir==="BUY"?Math.round((currentPrice-tr.entry)*10):Math.round((tr.entry-currentPrice)*10);
 if(mv>=pips){
-tr.status="DONE";saveTrades();btn.className="pips-btn done-tp";sig.className="pips-status wait";
+tr.status="DONE";saveTrades();addHistoryRecord(pips,tr,"TP",currentPrice,mv);
+btn.className="pips-btn done-tp";sig.className="pips-status wait";
 sig.innerText=`✅ YETDI: +${pips} PIPS!`;prog.innerText=`Entry: ${tr.entry.toFixed(2)} -> TP: ${tr.tp.toFixed(2)} (+${mv} pips)`;
 speakText(`Tabriklayman! ${pips} pips ${tr.dir} maqsadiga yetdi!`);
 setTimeout(()=>{activeTrades[pips]=null;saveTrades();},60000);return;
 }else if(mv<=-Math.round(pips*0.5)){
-tr.status="SL";saveTrades();btn.className="pips-btn";sig.className="pips-status sell";
+tr.status="SL";saveTrades();addHistoryRecord(pips,tr,"SL",currentPrice,mv);
+btn.className="pips-btn";sig.className="pips-status sell";
 sig.innerText=`❌ STOP LOSS (${mv} pips)`;prog.innerText=`Yangi aniq signal kutilmoqda...`;
 setTimeout(()=>{activeTrades[pips]=null;saveTrades();},30000);return;
 }else{
@@ -294,8 +368,7 @@ const mv=t.dir==="BUY"?Math.round((currentPrice-t.entry)*10):Math.round((t.entry
 lines.push(`• ${p} PIPS: ${t.dir} FAOL | Kirish: ${t.entry.toFixed(2)} | Yurdi: ${mv>=0?'+':''}${mv}/${p} pips | TP: ${t.tp.toFixed(2)} | SL: ${t.sl.toFixed(2)}`);
 }else lines.push(`• ${p} PIPS: Kutilmoqda (H1=${mainTrend}, min 13/16 tasdiq)`);
 });
-marketSummaryText=`XM GOLD# NARX: ${currentPrice.toFixed(2)} $\nASOSIY TREND (H1): ${mainTrend}\n\nKUZATUV HOLATI:\n${lines.join("\n")}`;
-document.getElementById('written-analysis').innerText=marketSummaryText;
+document.getElementById('written-analysis').innerText=`XM GOLD# NARX: ${currentPrice.toFixed(2)} $\nASOSIY TREND (H1): ${mainTrend}\n\nKUZATUV HOLATI:\n${lines.join("\n")}`;
 }catch(e){}
 }
 
@@ -312,7 +385,57 @@ det.innerHTML=`<b style="color:#0ecb81;">🔥 FAOL KUZATUV: ${p} PIPS (${t.dir})
 det.innerHTML=`<b style="color:#f0b90b;">⏳ ${p} PIPS — ANIQ SNAYPER SIGNALI KUTILMOQDA</b><br>• Hozirgi narx: <b>${currentPrice.toFixed(2)} $</b><br>• Katta trend (H1), <b>13/16 indikator</b>, impuls va shamcha rangi birlashganda signal yonadi.`;
 }
 }
-updateMarket();setInterval(updateMarket,5000);
+
+async function runScanner(){
+const btn=document.getElementById('scanBtn'),box=document.getElementById('scan-results');
+btn.disabled=true;btn.innerText="⏳ 10 TA XM BOZORI TEKSHIRILMOQDA...";
+box.innerHTML=`<div style="color:#f0b90b;font-size:12px;text-align:center;padding:15px;">Jonli shamchalar va indikatorlar skanerlanmoqda...</div>`;
+try{
+const r=await fetch('/scan'),d=await r.json();
+lastScanData=d.markets||[];
+renderScanResults();
+const readyCount=lastScanData.filter(x=>x.signal!=="WAIT").length;
+if(readyCount>0)speakText(`Skaner tugadi! ${readyCount} ta bozorda tayyor kirish signali topildi!`);
+}catch(e){
+box.innerHTML=`<div style="color:#f6465d;font-size:12px;text-align:center;">Skaner xatosi yuz berdi. Qayta urinib ko'ring.</div>`;
+}finally{
+btn.disabled=false;btn.innerText="🔍 BARCHA XM BOZORLARNI TEKSHIRISH";
+}
+}
+
+function renderScanResults(){
+const box=document.getElementById('scan-results');
+if(!lastScanData.length)return;
+const bal=parseFloat(document.getElementById('scan-bal').value)||100;
+const rPct=parseFloat(document.getElementById('scan-risk').value)||2;
+const maxRiskUsd=(bal*rPct)/100;
+
+box.innerHTML=lastScanData.map(m=>{
+const rawLot=maxRiskUsd/(m.sl_pips*m.pip_usd);
+const lot=Math.max(0.01,Math.floor(rawLot*100)/100);
+const estProfit=(lot*m.tp_pips*m.pip_usd).toFixed(2);
+const estLoss=(lot*m.sl_pips*m.pip_usd).toFixed(2);
+
+if(m.signal==="WAIT"){
+return `<div class="scan-card">
+<div class="scan-head"><b>${m.name}</b><span class="badge WAIT">KUTISH (${m.accuracy}%)</span></div>
+<div style="color:#848e9c;">Joriy narx: <b>${m.price}</b> | Yurish salohiyati: <b>~${m.tp_pips} pips</b> | Aniq kirish kutilmoqda</div>
+</div>`;
+}
+const dirTxt=m.signal==="BUY"?"BUY ↑":"SELL ↓";
+return `<div class="scan-card ${m.signal}">
+<div class="scan-head">
+<b>${m.name}</b>
+<span class="badge ${m.signal}">${dirTxt} | ANIQLIK: ${m.accuracy}%</span>
+</div>
+<div>• <b>Yurishi:</b> <span class="buy">+${m.tp_pips} pips</span> (TP) | <span class="sell">-${m.sl_pips} pips</span> (SL)</div>
+<div>• <b>Kirish:</b> <b>${m.price}</b> | <b>TP:</b> <span class="buy">${m.tp}</span> | <b>SL:</b> <span class="sell">${m.sl}</span></div>
+<div>• <b>Tavsiya Lot:</b> <b style="color:#f0b90b;">${lot.toFixed(2)} lot</b> <span style="color:#848e9c;">(Foyda: +${estProfit}$ / Risk: -${estLoss}$)</span></div>
+</div>`;
+}).join("");
+}
+
+renderHistory();updateMarket();setInterval(updateMarket,5000);
 
 async function analyzeImage(){
 const inp=document.getElementById('imageInput'),btn=document.getElementById('analyzeBtn'),box=document.getElementById('resultBox');
@@ -320,11 +443,6 @@ const f=inp.files[0];if(!f){alert("Avval skrinshot tanlang!");return;}
 btn.disabled=true;btn.innerText="AI GRAFIKNI O'QIMOQDA... ⏳";box.style.display="block";box.innerText="Tahlil qilinmoqda...";
 const fd=new FormData();fd.append('image',f);
 try{const r=await fetch('/analyze',{method:'POST',body:fd}),d=await r.json();box.innerText=d.result||"Xatolik: "+d.error;}catch(e){box.innerText="Server xatosi: "+e;}finally{btn.disabled=false;btn.innerText="SNAYPER TAHLIL QILISH";}
-}
-async function sendChat(){
-const inp=document.getElementById('chatInput'),cb=document.getElementById('chatBox'),t=inp.value.trim();if(!t)return;
-cb.innerHTML+=`<div class="msg-user">${t}</div>`;inp.value="";cb.scrollTop=cb.scrollHeight;
-try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,market_info:marketSummaryText})}),d=await r.json();cb.innerHTML+=`<div class="msg-ai">${d.reply}</div>`;cb.scrollTop=cb.scrollHeight;}catch(e){cb.innerHTML+=`<div class="msg-ai">Xatolik yuz berdi.</div>`;}
 }
 </script>
 </body>
