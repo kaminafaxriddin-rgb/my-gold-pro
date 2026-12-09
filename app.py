@@ -15,32 +15,17 @@ client = genai.Client(api_key=API_KEY) if API_KEY else None
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    
-    # API kalitga ochiq bo'lgan BARCHA real modellarni Google serveridan avtomatik olish
-    live_models = []
-    try:
-        for m in client.models.list():
-            name = m.name.replace("models/", "")
-            # Faqat matn va rasm tahlil qila oladigan asosiy modellarni saralash
-            if "gemini" in name and not any(x in name for x in ["embedding", "tts", "audio", "imagen", "veo", "aqa"]):
-                live_models.append(name)
-    except Exception:
-        pass
 
-    # Eng kuchli va eng yangi modellarni birinchi o'ringa qo'yish
     priority = [
-        "gemini-3.5-flash",
-        "gemini-3.5-flash-lite",
-        "gemini-3.5-pro",
-        "gemini-3.0-flash",
+        "gemini-2.5-flash",
         "gemini-2.5-pro",
+        "gemini-2.0-flash",
         "gemini-flash-latest",
         "gemini-pro-latest"
     ]
-    all_candidates = list(dict.fromkeys(priority + live_models))
 
     last_err = "Ishlaydigan model topilmadi"
-    for m in all_candidates:
+    for m in priority:
         try:
             response = client.models.generate_content(model=m, contents=contents)
             if response and response.text:
@@ -149,12 +134,12 @@ def analyze():
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
 
     prompt = (
-        "Sen XM brokeri va GOLD# (XAU/USD) bo'yicha eng kuchli professional snayper treyderisan. "
+        "Sen Forex, Oltin (XAU/USD), Bitcoin (BTC) va barcha moliya bozorlari bo'yicha professional snayper treyderisan. "
         "Yuklangan grafik skrinshotini chuqur tahlil qil (shamchalar strukturasi, trend chiziqlari, support/resistance darajalari va likvidlik). "
         "Javobni O'zbek tilida aniq va qisqa formatda ber:\n\n"
         "AKTIV VA TAYMFREYM: [Rasmdan aniqlangan aktiv va vaqt]\n"
         "SIGNAL TURI: [BUY ↑ yoki SELL ↓ yoki KUTISH]\n"
-        "KUTILAYOTGAN PIPS: [+150 / +250 / +500 pips]\n"
+        "KUTILAYOTGAN HARAKAT: [Pips yoki punktda]\n"
         "ANIQLIK: [Foizda va asosiy texnik sabab]\n"
         "KIRISH (Entry): [Aniq narx]\n"
         "STOP LOSS (SL): [Aniq narx]\n"
@@ -162,8 +147,8 @@ def analyze():
         "TEXNIK SHARH: [2-3 gapda kuchli tahlil]"
     )
 
-    items = list((prompt, image))
-    text, err = ask_gemini(items)
+    payload = list((prompt, image))
+    text, err = ask_gemini(payload)
     if text:
         return jsonify({"result": text})
     return jsonify({"error": f"AI tahlil xatosi: {err}"}), 500
@@ -173,15 +158,16 @@ def chat():
     if not client:
         return jsonify({"reply": "Xatolik: Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
 
-    data = request.json
+    data = request.get_json(silent=True) or {}
     user_msg = data.get("message", "")
     market_info = data.get("market_info", "")
 
     prompt = (
-        f"Sen XM Gold Pro ilovasining eng kuchli AI snayper treyderisan.\n"
-        f"Ayni damdagi XM GOLD# jonli bozor holati:\n{market_info}\n\n"
+        f"Sen XM Gold Pro ilovasining professional moliya va treyding bo'yicha AI maslahatchisisan.\n"
+        f"Ilovadagi joriy XM GOLD# jonli bozor holati (agar foydalanuvchi oltin haqida so'rasa foydalan):\n{market_info}\n\n"
         f"Foydalanuvchi savoli: {user_msg}\n\n"
-        f"Yuqoridagi jonli narx va H1/M15 ma'lumotlarga tayangan holda O'zbek tilida aniq, professional va foydali javob ber."
+        f"Qoida: Agar foydalanuvchi Oltin (XM GOLD#) haqida so'rasa, yuqoridagi jonli ma'lumotlarga tayanib javob ber. "
+        f"Agar Bitcoin (BTC), kriptovalyuta, boshqa valyutalar yoki umumiy mavzuda savol bersa, erkin va professional tarzda O'zbek tilida aniq javob ber."
     )
 
     text, err = ask_gemini(prompt)
