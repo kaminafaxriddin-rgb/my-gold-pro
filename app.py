@@ -16,16 +16,29 @@ def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
 
-    priority = [
+    models_to_try = []
+    try:
+        for m in client.models.list():
+            name = m.name.replace("models/", "")
+            methods = getattr(m, "supported_actions", None) or getattr(m, "supported_generation_methods", None) or []
+            if not methods or "generateContent" in methods:
+                if "gemini" in name and not any(x in name for x in ["embedding", "tts", "audio", "imagen", "veo", "aqa"]):
+                    models_to_try.append(name)
+    except Exception:
+        pass
+
+    fallback = [
         "gemini-2.5-flash",
         "gemini-2.5-pro",
         "gemini-2.0-flash",
-        "gemini-flash-latest",
-        "gemini-pro-latest"
+        "gemini-2.0-flash-lite",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro"
     ]
+    all_candidates = list(dict.fromkeys(models_to_try + fallback))
 
     last_err = "Ishlaydigan model topilmadi"
-    for m in priority:
+    for m in all_candidates:
         try:
             response = client.models.generate_content(model=m, contents=contents)
             if response and response.text:
