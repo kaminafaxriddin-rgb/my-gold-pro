@@ -180,6 +180,80 @@ def scan_single_asset(item):
     except Exception:
         return None
 
+def analyze_smart_money(item):
+    try:
+        candles = fetch_tf_candles("1h", "1mo", None, item["yf"])
+        if len(candles) < 60:
+            return None
+        closed = candles[:-1]
+        closes = [c[4] for c in closed]
+        opens = [c[1] for c in closed]
+        highs = [c[2] for c in closed]
+        lows = [c[3] for c in closed]
+        vols = [c[5] for c in closed]
+
+        last_c = closes[-1]
+        prev_c = closes[-2]
+        e20 = ema_val(closes[-40:], 20)
+        e50 = ema_val(closes[-60:], 50)
+        rsi = rsi_val(closes, 14)
+
+        avg_vol = sum(vols[-20:-1]) / 19.0 if len(vols) >= 20 else 100.0
+        vol_ratio = (vols[-1] / avg_vol) if avg_vol > 0 else 1.0
+        prev_vol_ratio = (vols[-2] / avg_vol) if avg_vol > 0 else 1.0
+
+        buy_pts = 50
+        if last_c > e20:
+            buy_pts += 12
+        else:
+            buy_pts -= 12
+        if e20 > e50:
+            buy_pts += 12
+        else:
+            buy_pts -= 12
+        if last_c > opens[-1]:
+            buy_pts += 8
+        else:
+            buy_pts -= 8
+        if rsi > 52:
+            buy_pts += min(12, int((rsi - 50) * 0.6))
+        elif rsi < 48:
+            buy_pts -= min(12, int((50 - rsi) * 0.6))
+
+        buy_pct = max(8, min(92, buy_pts))
+        sell_pct = 100 - buy_pct
+        dec = item["dec"]
+
+        if buy_pct >= 72 and vol_ratio >= 1.1:
+            status = "ENTER_BUY"
+            title = "🟢 KUCHLI TREYDERLAR KIRDI (BUY)"
+            detail = f"Yirik kapital {round(last_c, dec)} narxda BUY ga kirdi (Hajm: {round(vol_ratio, 1)}x)"
+        elif sell_pct >= 72 and vol_ratio >= 1.1:
+            status = "ENTER_SELL"
+            title = "🔴 KUCHLI TREYDERLAR KIRDI (SELL)"
+            detail = f"Yirik kapital {round(last_c, dec)} narxda SELL ga kirdi (Hajm: {round(vol_ratio, 1)}x)"
+        elif (prev_vol_ratio >= 1.2 and vol_ratio < 0.85) or (45 <= buy_pct <= 55):
+            status = "EXITED"
+            title = "⚪ POZITSIYADAN CHIQDI (FOYDA OLINDI)"
+            detail = f"Kuchli treyderlar {round(prev_c, dec)} atrofida bitimlarni yopib chiqdi, yangi kirish kutilmoqda"
+        else:
+            status = "HOLDING"
+            side = "BUY" if buy_pct > 55 else "SELL"
+            title = f"🟡 KUZATUVDA ({side} USTUN)"
+            detail = f"Kuchli oqim kutilmoqda (Joriy narx: {round(last_c, dec)})"
+
+        return {
+            "name": item["xm"],
+            "status": status,
+            "title": title,
+            "detail": detail,
+            "buy_pct": buy_pct,
+            "sell_pct": sell_pct,
+            "price": round(last_c, dec)
+        }
+    except Exception:
+        return None
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -241,6 +315,15 @@ def scan_markets():
     valid = [r for r in results if r is not None]
     valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["accuracy"]))
     return jsonify({"markets": valid})
+
+@app.route('/smart')
+def smart_money_route():
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        results = list(ex.map(analyze_smart_money, XM_ASSETS))
+    valid = [r for r in results if r is not None]
+    order = {"ENTER_BUY": 0, "ENTER_SELL": 0, "EXITED": 1, "HOLDING": 2}
+    valid.sort(key=lambda x: (order.get(x["status"], 3), -max(x["buy_pct"], x["sell_pct"])))
+    return jsonify({"traders": valid})
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
