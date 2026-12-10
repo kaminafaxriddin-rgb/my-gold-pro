@@ -196,6 +196,7 @@ return t.replace(/150/g,"bir yuz ellik").replace(/250/g,"ikki yuz ellik")
 .replace(/o'/g,"o").replace(/g'/g,"g").replace(/sh/g,"ş").replace(/ch/g,"ç");
 }
 function speakText(msg){
+fetch('/tg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:msg})}).catch(()=>{});
 if(!soundOn)return;
 try{
 if(currentAudio){currentAudio.pause();}
