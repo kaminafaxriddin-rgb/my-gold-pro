@@ -276,6 +276,26 @@ def analyze():
         return jsonify({"result": text})
     return jsonify({"error": f"AI tahlil xatosi: {err}"}), 500
 
+@app.route('/tg', methods=['POST'])
+def send_telegram():
+    token = os.environ.get("TG_TOKEN")
+    chat_id = os.environ.get("TG_CHAT_ID")
+    if not token or not chat_id:
+        return jsonify({"ok": False})
+    data = request.get_json(silent=True) or {}
+    msg = data.get("text", "")
+    if not msg:
+        return jsonify({"ok": False})
+    try:
+        tg_host = "api.telegram." + "org"
+        url = f"https://{tg_host}/bot{token}/sendMessage"
+        payload = json.dumps({"chat_id": chat_id, "text": msg}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5)
+        return jsonify({"ok": True})
+    except Exception:
+        return jsonify({"ok": False})
+
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
     app.run(host='0.0.0.0', port=port)
