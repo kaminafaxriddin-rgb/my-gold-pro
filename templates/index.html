@@ -39,11 +39,15 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
 #resultBox{background:#0b0e11;padding:12px;border-radius:6px;border:1px solid #f0b90b;margin-top:10px;white-space:pre-line;font-size:13px;line-height:1.5;display:none;}
 .scan-inputs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}
 .scan-card{background:#0b0e11;border:1px solid #2b3139;border-left:4px solid #848e9c;border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px;line-height:1.5;}
-.scan-card.BUY{border-left-color:#0ecb81;background:#0f241d;}
-.scan-card.SELL{border-left-color:#f6465d;background:#261317;}
-.scan-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px;}
+.scan-card.BUY,.scan-card.ENTER_BUY{border-left-color:#0ecb81;background:#0f241d;}
+.scan-card.SELL,.scan-card.ENTER_SELL{border-left-color:#f6465d;background:#261317;}
+.scan-card.EXITED{border-left-color:#f0b90b;background:#211d11;}
+.scan-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px;gap:4px;}
 .badge{padding:2px 7px;border-radius:4px;font-weight:bold;font-size:11px;}
 .badge.BUY{background:#0ecb81;color:#000;}.badge.SELL{background:#f6465d;color:#fff;}.badge.WAIT{background:#2b3139;color:#f0b90b;}
+.sent-bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#f6465d;margin:6px 0;}
+.sent-buy{background:#0ecb81;height:100%;}
+.sent-labels{display:flex;justify-content:space-between;font-size:11px;font-weight:bold;margin-bottom:4px;}
 .stat-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:10px;text-align:center;}
 .stat-card{background:#0b0e11;padding:7px 4px;border-radius:6px;border:1px solid #2b3139;}
 .stat-card small{display:block;font-size:10px;color:#848e9c;}
@@ -98,6 +102,7 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
 <div class="tabs">
   <button class="tab-btn active" onclick="openTab('tab-chart',this)">JONLI GRAFIK</button>
   <button class="tab-btn" onclick="openTab('tab-scanner',this)">BOZOR SKANERI</button>
+  <button class="tab-btn" onclick="openTab('tab-smart',this)">KUCHLI TREYDERLAR</button>
   <button class="tab-btn" onclick="openTab('tab-history',this)">SIGNALLAR TARIXI</button>
   <button class="tab-btn" onclick="openTab('tab-written',this)">YOZMA TAHLIL</button>
   <button class="tab-btn" onclick="openTab('tab-screen',this)">SKRINSHOT</button>
@@ -144,6 +149,16 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
     <button id="scanBtn" class="btn" style="margin-top:0;margin-bottom:10px;" onclick="runScanner()">🔍 BARCHA XM BOZORLARNI TEKSHIRISH</button>
     <div id="scan-results">
       <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Tugmani bosing — 10 ta asosiy XM bozoridan tayyor kirish nuqtalari topiladi.</div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-smart" class="tab-content">
+  <div class="box">
+    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">KUCHLI TREYDERLAR OQIMI (BUY % / SELL %)</h3>
+    <button id="smartBtn" class="btn" style="margin-top:0;margin-bottom:10px;" onclick="runSmartMoney()">🐋 YIRIK TREYDERLARNI TEKSHIRISH</button>
+    <div id="smart-results">
+      <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Tugmani bosing — kuchli treyderlar qaysi bozorga kirgani, qaysidan chiqqani va BUY/SELL foizlari ko'rinadi.</div>
     </div>
   </div>
 </div>
@@ -434,6 +449,38 @@ return `<div class="scan-card ${m.signal}">
 <div>• <b>Tavsiya Lot:</b> <b style="color:#f0b90b;">${lot.toFixed(2)} lot</b> <span style="color:#848e9c;">(Foyda: +${estProfit}$ / Risk: -${estLoss}$)</span></div>
 </div>`;
 }).join("");
+}
+
+async function runSmartMoney(){
+const btn=document.getElementById('smartBtn'),box=document.getElementById('smart-results');
+btn.disabled=true;btn.innerText="⏳ YIRIK KAPITAL OQIMI TEKSHIRILMOQDA...";
+box.innerHTML=`<div style="color:#f0b90b;font-size:12px;text-align:center;padding:15px;">10 ta bozorda yirik hajmlar va kirish-chiqishlar tahlil qilinmoqda...</div>`;
+try{
+const r=await fetch('/smart'),d=await r.json();
+const list=d.traders||[];
+if(!list.length){
+box.innerHTML=`<div style="color:#848e9c;font-size:12px;text-align:center;">Ma'lumot topilmadi.</div>`;
+return;
+}
+box.innerHTML=list.map(t=>{
+return `<div class="scan-card ${t.status}">
+<div class="scan-head">
+<b>${t.name}</b>
+<span style="font-size:11px;font-weight:bold;">${t.title}</span>
+</div>
+<div class="sent-labels">
+<span class="buy">BUY: ${t.buy_pct}%</span>
+<span class="sell">SELL: ${t.sell_pct}%</span>
+</div>
+<div class="sent-bar"><div class="sent-buy" style="width:${t.buy_pct}%;"></div></div>
+<div style="color:#eaecef;">• ${t.detail}</div>
+</div>`;
+}).join("");
+}catch(e){
+box.innerHTML=`<div style="color:#f6465d;font-size:12px;text-align:center;">Xatolik yuz berdi. Qayta urinib ko'ring.</div>`;
+}finally{
+btn.disabled=false;btn.innerText="🐋 YIRIK TREYDERLARNI TEKSHIRISH";
+}
 }
 
 renderHistory();updateMarket();setInterval(updateMarket,5000);
