@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>XM GOLD PRO - Aniq Snayper Signal</title>
+<title>XM GOLD PRO - AI Snayper V5</title>
 <style>
 body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0;padding:8px;}
 .header{background:#1e2329;padding:10px 12px;border-radius:10px;border:1px solid #f0b90b;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;}
@@ -38,9 +38,10 @@ body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0
 .ind-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:8px;font-size:11px;}
 .ind-item{background:#181a20;padding:5px 7px;border-radius:4px;border:1px solid #2b3139;display:flex;justify-content:space-between;}
 .btn{background:#f0b90b;color:#000;font-weight:bold;border:none;padding:11px;border-radius:6px;width:100%;font-size:14px;cursor:pointer;margin-top:8px;}
+.btn-ai{background:linear-gradient(90deg,#0ecb81,#f0b90b);color:#000;font-weight:bold;border:none;padding:12px;border-radius:8px;width:100%;font-size:14px;cursor:pointer;margin-bottom:8px;}
 .btn-reset{background:#2b3139;color:#f6465d;border:1px solid #f6465d;padding:4px 8px;border-radius:4px;font-size:11px;cursor:pointer;margin-top:6px;}
 input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e11;color:#fff;border:1px solid #2b3139;border-radius:6px;box-sizing:border-box;}
-#resultBox{background:#0b0e11;padding:12px;border-radius:6px;border:1px solid #f0b90b;margin-top:10px;white-space:pre-line;font-size:13px;line-height:1.5;display:none;}
+#resultBox,#aiAdviceBox{background:#0b0e11;padding:12px;border-radius:6px;border:1px solid #f0b90b;margin-top:10px;white-space:pre-line;font-size:13px;line-height:1.5;display:none;}
 .scan-inputs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px;}
 .scan-card{background:#0b0e11;border:1px solid #2b3139;border-left:4px solid #848e9c;border-radius:8px;padding:10px;margin-bottom:8px;font-size:12px;line-height:1.5;}
 .scan-card.BUY,.scan-card.ENTER_BUY{border-left-color:#0ecb81;background:#0f241d;}
@@ -62,14 +63,14 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
 <body>
 
 <div class="header">
-  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO (SNAYPER V4)</b>
+  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO (AI SNAYPER V5)</b>
   <button id="soundBtn" class="sound-btn" onclick="toggleSound()">🔇 OVOZNI YOQISH</button>
 </div>
 
 <div class="top-bar">
   <div class="top-card"><small>XM GOLD# NARX</small><b id="live-price" style="font-size:15px;">Yuklanmoqda...</b></div>
   <div class="top-card"><small>ASOSIY TREND (H1)</small><span id="score-badge" class="wait" style="font-size:12px;">KUTILMOQDA</span></div>
-  <div class="top-card"><small>SESSIYA (UZB)</small><b id="session-name" style="color:#f0b90b;font-size:12px;">--</b></div>
+  <div class="top-card"><small>SESSIYA / HOLAT</small><b id="session-name" style="color:#f0b90b;font-size:11px;">--</b></div>
 </div>
 <div class="pips-grid">
   <button id="btn-150" class="pips-btn" onclick="selectPips(150)">
@@ -108,8 +109,9 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <button class="tab-btn" onclick="openTab('tab-smart',this)">KUCHLI TREYDERLAR</button>
   <button class="tab-btn" onclick="openTab('tab-written',this)">SNAYPER MARKAZ</button>
   <button id="bankTabBtn" class="tab-btn" onclick="openTab('tab-banks',this)">🏦 BANKLAR & KITLAR</button>
+  <button class="tab-btn" onclick="openTab('tab-ai',this)">🤖 AI MASLAHATCHI</button>
   <button class="tab-btn" onclick="openTab('tab-history',this)">SIGNALLAR TARIXI</button>
-  <button class="tab-btn" style="grid-column:span 3;" onclick="openTab('tab-screen',this)">📷 MT5 SKRINSHOT TAHLILI</button>
+  <button class="tab-btn" style="grid-column:span 2;" onclick="openTab('tab-screen',this)">📷 MT5 SKRINSHOT TAHLILI</button>
 </div>
 
 <div id="tab-chart" class="tab-content active">
@@ -187,6 +189,15 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   </div>
 </div>
 
+<div id="tab-ai" class="tab-content">
+  <div class="box">
+    <h3 style="margin-top:0;color:#0ecb81;font-size:15px;">🤖 AI JONLI MASLAHATCHI (GEMINI BANK TAHLILI)</h3>
+    <p style="font-size:12px;color:#848e9c;margin-top:0;">Gemini barcha 10 ta bozorning jonli ko'rsatkichlari, korrelyatsiya xavfi va sessiya vaqtini tahlil qilib eng xavfsiz kirishni aytadi.</p>
+    <button id="aiAdvBtn" class="btn-ai" onclick="runAiAdvisor()">🧠 AI BILAN BOZORNI TAHLIL QILISH</button>
+    <div id="aiAdviceBox"></div>
+  </div>
+</div>
+
 <div id="tab-history" class="tab-content">
   <div class="box">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -235,7 +246,7 @@ if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Го
 else{b.innerText="🔇 OVOZNI YOQISH";b.classList.remove('on');if(currentAudio)currentAudio.pause();}
 }
 
-let currentPrice=0,selectedPips=250,lastScanData=[],lastBankAlert="";
+let currentPrice=0,selectedPips=250,lastScanData=[],lastBankAlert="",isMarketClosed=false,closedReason="";
 let activeTrades=JSON.parse(localStorage.getItem('xm_gold_trades'))||{150:null,250:null,500:null,700:null};
 let tradeHistory=JSON.parse(localStorage.getItem('xm_gold_history'))||[];
 
@@ -286,6 +297,10 @@ document.getElementById('timer-150').innerText=fmt((4-(m%5))*60+(59-s),true);
 document.getElementById('timer-250').innerText=fmt((14-(m%15))*60+(59-s),true);
 document.getElementById('timer-500').innerText=fmt((59-m)*60+(59-s),true);
 document.getElementById('timer-700').innerText=fmt(((3-(h%4))*3600)+((59-m)*60)+(59-s),true);
+if(isMarketClosed){
+document.getElementById('session-name').innerText="🔒 BOZOR YOPIQ";
+return;
+}
 let sess="OSIYO (TOKIO)";
 if(h>=12&&h<13)sess="FRANKFURT";
 else if(h>=13&&h<17)sess="LONDON (BoE)";
@@ -333,12 +348,15 @@ aboveE200:(lastC>e200&&e50>e200),
 belowE200:(lastC<e200&&e50<e200)
 };
 }
-
 function processPipsTracker(pips,tfRes,mainTrend,rH1){
 const btn=document.getElementById(`btn-${pips}`),sig=document.getElementById(`sig-${pips}`),prog=document.getElementById(`prog-${pips}`);
 let tr=activeTrades[pips];
 if(tr&&tr.status==="ACTIVE"){
 const mv=tr.dir==="BUY"?Math.round((currentPrice-tr.entry)*10):Math.round((tr.entry-currentPrice)*10);
+if(mv>=Math.round(pips*0.5)&&!tr.beAlerted){
+tr.beAlerted=true;saveTrades();
+speakText(`Внимание! Половина пути по ${pips} пипс пройдена! Переведите Стоп-Лосс в безубыток!`);
+}
 if(mv>=pips){
 tr.status="DONE";saveTrades();addHistoryRecord(pips,tr,"TP",currentPrice,mv);
 btn.className="pips-btn done-tp";sig.className="pips-status wait";
@@ -353,11 +371,17 @@ setTimeout(()=>{activeTrades[pips]=null;saveTrades();},30000);return;
 }else{
 btn.className=(tr.dir==="BUY"?"pips-btn active-buy":"pips-btn active-sell")+(selectedPips===pips?" selected":"");
 sig.className=tr.dir==="BUY"?"pips-status buy":"pips-status sell";
-sig.innerText=`${tr.dir==="BUY"?"BUY ↑":"SELL ↓"} (${tr.score}/16) FAOL`;
+const beTxt=tr.beAlerted?" [SL->BE]":"";
+sig.innerText=`${tr.dir==="BUY"?"BUY ↑":"SELL ↓"} (${tr.score}/16)${beTxt}`;
 prog.innerText=`Ketmoqda: ${mv>=0?"+":""}${mv} / +${pips} pips`;return;
 }
 }
 btn.className="pips-btn"+(selectedPips===pips?" selected":"");
+
+if(isMarketClosed){
+sig.className="pips-status wait";sig.innerText="🔒 BOZOR YOPIQ";
+prog.innerText=closedReason||"Dam olish kunida signal berilmaydi";return;
+}
 
 let canBuy=false,canSell=false;
 const h1SoftBuy=rH1&&rH1.buy>=8&&rH1.buy>rH1.sell;
@@ -380,13 +404,13 @@ canSell=tfRes.sell>=14&&mainTrend==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.stro
 
 if(canBuy){
 const dm=pips/10,sm=dm*0.55;
-activeTrades[pips]={dir:"BUY",entry:currentPrice,tp:currentPrice+dm,sl:currentPrice-sm,score:tfRes.buy,status:"ACTIVE"};
+activeTrades[pips]={dir:"BUY",entry:currentPrice,tp:currentPrice+dm,sl:currentPrice-sm,score:tfRes.buy,status:"ACTIVE",beAlerted:false};
 saveTrades();btn.classList.add('active-buy');sig.className="pips-status buy";
 sig.innerText=`BUY ↑ (${tfRes.buy}/16) BOSHLANDI`;prog.innerText=`Kirish: ${currentPrice.toFixed(2)} -> Maqsad: +${pips} pips`;
 speakText(`Внимание! Снайпер сигнал на покупку БАЙ, ${pips} пипс!`);
 }else if(canSell){
 const dm=pips/10,sm=dm*0.55;
-activeTrades[pips]={dir:"SELL",entry:currentPrice,tp:currentPrice-dm,sl:currentPrice+sm,score:tfRes.sell,status:"ACTIVE"};
+activeTrades[pips]={dir:"SELL",entry:currentPrice,tp:currentPrice-dm,sl:currentPrice+sm,score:tfRes.sell,status:"ACTIVE",beAlerted:false};
 saveTrades();btn.classList.add('active-sell');sig.className="pips-status sell";
 sig.innerText=`SELL ↓ (${tfRes.sell}/16) BOSHLANDI`;prog.innerText=`Kirish: ${currentPrice.toFixed(2)} -> Maqsad: +${pips} pips`;
 speakText(`Внимание! Снайпер сигнал на продажу СЕЛЛ, ${pips} пипс!`);
@@ -409,13 +433,16 @@ try{
 const res=await fetch('/market'),data=await res.json();
 if(!data.price)return;
 currentPrice=parseFloat(data.price);
+isMarketClosed=!!data.closed;
+closedReason=data.close_reason||"";
 document.getElementById('live-price').innerText=currentPrice.toFixed(2)+" $";
 const rM5=analyzeCandles(data.m5,false),rM15=analyzeCandles(data.m15,true),rH1=analyzeCandles(data.h1,false),rH4=analyzeCandles(data.h4,false);
 
 const h1Dir=rH1.buy>=9?"BUY":(rH1.sell>=9?"SELL":"NEYTRAL");
 const mainTrend=(rH1.buy>=11&&rH4.buy>=10)?"BUY":((rH1.sell>=11&&rH4.sell>=10)?"SELL":"NEYTRAL");
 const sc=document.getElementById('score-badge');
-if(h1Dir==="BUY"){sc.innerText=`BUY ↑ (${rH1.buy}/16)`;sc.className="buy";}
+if(isMarketClosed){sc.innerText="🔒 YOPIQ";sc.className="wait";}
+else if(h1Dir==="BUY"){sc.innerText=`BUY ↑ (${rH1.buy}/16)`;sc.className="buy";}
 else if(h1Dir==="SELL"){sc.innerText=`SELL ↓ (${rH1.sell}/16)`;sc.className="sell";}
 else{sc.innerText=`NEYTRAL (${rH1.buy}/${rH1.sell})`;sc.className="wait";}
 
@@ -432,7 +459,10 @@ if(!currentPrice)return;
 const t=activeTrades[p],det=document.getElementById('pips-detail');
 if(t&&t.status==="ACTIVE"){
 const mv=t.dir==="BUY"?Math.round((currentPrice-t.entry)*10):Math.round((t.entry-currentPrice)*10);
-det.innerHTML=`<b style="color:#0ecb81;">🔥 FAOL KUZATUV: ${p} PIPS (${t.dir}) — YURDI: ${mv>=0?'+':''}${mv} / +${p} PIPS</b><br>• <b>KIRISH (Entry):</b> ${t.entry.toFixed(2)} $ (Hozir: ${currentPrice.toFixed(2)} $)<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${t.tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(p*0.55)} pips):</b> <span class="sell">${t.sl.toFixed(2)} $</span><br><button class="btn-reset" onclick="resetTrade(${p})">Signalni qo'lda yopish</button>`;
+const beAdvice=t.beAlerted?`<br>• <b style="color:#f0b90b;">🛡️ 50% YETDI: Stop-Loss ni ${t.entry.toFixed(2)} $ (ziyoniz nuqtaga) suring!</b>`:"";
+det.innerHTML=`<b style="color:#0ecb81;">🔥 FAOL KUZATUV: ${p} PIPS (${t.dir}) — YURDI: ${mv>=0?'+':''}${mv} / +${p} PIPS</b><br>• <b>KIRISH (Entry):</b> ${t.entry.toFixed(2)} $ (Hozir: ${currentPrice.toFixed(2)} $)<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${t.tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(p*0.55)} pips):</b> <span class="sell">${t.sl.toFixed(2)} $</span>${beAdvice}<br><button class="btn-reset" onclick="resetTrade(${p})">Signalni qo'lda yopish</button>`;
+}else if(isMarketClosed){
+det.innerHTML=`<b style="color:#f6465d;">🔒 ${closedReason}</b><br>• Hozirgi oxirgi narx: <b>${currentPrice.toFixed(2)} $</b><br>• Dam olish kunlarida bozor yopiq bo'ladi (24/7 faqat <b>BTCUSD#</b> ishlaydi).`;
 }else{
 det.innerHTML=`<b style="color:#f0b90b;">⏳ ${p} PIPS — ANIQ SNAYPER SIGNALI KUTILMOQDA</b><br>• Hozirgi narx: <b>${currentPrice.toFixed(2)} $</b><br>• Katta trend (<b>H1</b>), indikatorlar va 2 ta ketma-ket shamcha birlashganda signal yonadi.`;
 }
@@ -468,9 +498,10 @@ const estProfit=(lot*m.tp_pips*m.pip_usd).toFixed(2);
 const estLoss=(lot*m.sl_pips*m.pip_usd).toFixed(2);
 
 if(m.signal==="WAIT"){
+const extra=m.closed_reason?` | <span class="sell">${m.closed_reason}</span>`:"";
 return `<div class="scan-card">
 <div class="scan-head"><b>${m.name}</b><span class="badge WAIT">KUTISH (${m.accuracy}%)</span></div>
-<div style="color:#848e9c;">Joriy narx: <b>${m.price}</b> | Yurish salohiyati: <b>~${m.tp_pips} pips</b> | Aniq kirish kutilmoqda</div>
+<div style="color:#848e9c;">Joriy narx: <b>${m.price}</b> | Yurish salohiyati: <b>~${m.tp_pips} pips</b>${extra}</div>
 </div>`;
 }
 const dirTxt=m.signal==="BUY"?"BUY ↑":"SELL ↓";
@@ -591,6 +622,21 @@ return `<div class="scan-card ${b.signal}" style="border-width:2px;">
 }).join("");
 }catch(e){}finally{
 if(!silent&&btn){btn.disabled=false;btn.innerText="🏛️ BANK VA KITLAR KIRISHINI TEKSHIRISH";}
+}
+}
+
+async function runAiAdvisor(){
+const btn=document.getElementById('aiAdvBtn'),box=document.getElementById('aiAdviceBox');
+btn.disabled=true;btn.innerText="🧠 GEMINI 10 TA BOZORNI TAHLIL QILMOQDA...";
+box.style.display="block";box.innerText="Barcha bozorlar hajmi, korrelyatsiya va sessiya tekshirilmoqda...";
+try{
+const r=await fetch('/ai_advisor'),d=await r.json();
+box.innerText=d.advice||"Xatolik: "+d.error;
+if(d.advice)speakText("Анализ искусственного интеллекта готов!");
+}catch(e){
+box.innerText="Server xatosi: "+e;
+}finally{
+btn.disabled=false;btn.innerText="🧠 AI BILAN BOZORNI TAHLIL QILISH";
 }
 }
 
