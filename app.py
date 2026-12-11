@@ -14,6 +14,23 @@ app = Flask(__name__)
 API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
+def is_market_closed_uz(symbol="GC=F"):
+    if symbol == "BTC-USD":
+        return False, "24/7 Kripto bozor ochiq"
+    uz_tz = timezone(timedelta(hours=5))
+    now = datetime.now(uz_tz)
+    wd = now.weekday()  # 4=Juma, 5=Shanba, 6=Yakshanba, 0=Dushanba
+    hr = now.hour + now.minute / 60.0
+    if wd == 4 and hr >= 23.5:
+        return True, "Juma kechasi: Bozor yopilmoqda (Spred xavfli)"
+    if wd == 5:
+        return True, "Shanba: Moliya birjalari dam olish kunida"
+    if wd == 6:
+        return True, "Yakshanba: Bozor dushanba 03:00 da ochiladi"
+    if wd == 0 and hr < 3.0:
+        return True, "Dushanba tongi: Birja ochilishi kutilmoqda (03:00 UZB)"
+    return False, "Bozor ochiq"
+
 def get_bank_session(hour_uz):
     if 3 <= hour_uz < 5:
         return "🇦🇺 SIDNEY BIRJASI (ASX / RBA banklari)"
@@ -116,6 +133,7 @@ XM_ASSETS = [
 
 def scan_single_asset(item):
     try:
+        closed_mkt, close_reason = is_market_closed_uz(item["yf"])
         c_m15 = fetch_tf_candles("15m", "5d", None, item["yf"])
         c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
         if len(c_m15) < 70 or len(c_h1) < 60:
@@ -170,12 +188,12 @@ def scan_single_asset(item):
 
         signal = "WAIT"
         acc = max(buy_score, sell_score) * 10
-        if buy_score >= 8 and h1_buy and (53 < rsi < 66):
+        if not closed_mkt and buy_score >= 8 and h1_buy and (53 < rsi < 66):
             signal = "BUY"
             acc = min(98, buy_score * 10 + 5)
             tp = last_c + dyn_pips * item["pip"]
             sl = last_c - sl_pips * item["pip"]
-        elif sell_score >= 8 and h1_sell and (34 < rsi < 47):
+        elif not closed_mkt and sell_score >= 8 and h1_sell and (34 < rsi < 47):
             signal = "SELL"
             acc = min(98, sell_score * 10 + 5)
             tp = last_c - dyn_pips * item["pip"]
@@ -185,21 +203,24 @@ def scan_single_asset(item):
             sl = last_c
 
         dec = item["dec"]
+        label = f"{item['xm']} (YOPIQ)" if closed_mkt else (f"{item['xm']} (H1+M15)" if signal != "WAIT" else item["xm"])
         return {
-            "name": f"{item['xm']} (H1+M15)" if signal != "WAIT" else item["xm"],
+            "name": label,
             "signal": signal,
-            "accuracy": acc,
+            "accuracy": 0 if closed_mkt else acc,
             "price": round(last_c, dec),
             "tp": round(tp, dec),
             "sl": round(sl, dec),
             "tp_pips": dyn_pips,
             "sl_pips": sl_pips,
-            "pip_usd": item["pip_usd"]
+            "pip_usd": item["pip_usd"],
+            "closed_reason": close_reason if closed_mkt else ""
         }
     except Exception:
         return None
 def analyze_smart_money(item):
     try:
+        closed_mkt, close_reason = is_market_closed_uz(item["yf"])
         c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
         if len(c_h1) < 80:
             return None
@@ -250,7 +271,11 @@ def analyze_smart_money(item):
         tp_dist = round(atr * 2.2, dec)
         sl_dist = round(atr * 1.1, dec)
 
-        if buy_pct >= 76 and vol_ratio >= 1.25 and h4_up:
+        if closed_mkt:
+            status = "EXITED"
+            title = "🔒 BOZOR YOPIQ (DAM OLISH)"
+            detail = close_reason
+        elif buy_pct >= 76 and vol_ratio >= 1.25 and h4_up:
             status = "ENTER_BUY"
             title = "🟢 BANKLAR KIRDI (KUCHLI BUY)"
             tp = round(last_c + tp_dist, dec)
@@ -289,6 +314,7 @@ def analyze_smart_money(item):
 
 def analyze_combo_asset(item):
     try:
+        closed_mkt, close_reason = is_market_closed_uz(item["yf"])
         scan = scan_single_asset(item)
         smart = analyze_smart_money(item)
         c_h1 = fetch_tf_candles("1h", "5d", None, item["yf"])
@@ -314,7 +340,11 @@ def analyze_combo_asset(item):
         level_pct = 50
         badge_txt = "⏳ KUTISH"
 
-        if smart["status"] == "ENTER_BUY" and scan["signal"] == "BUY":
+        if closed_mkt:
+            dir_final = "WAIT"
+            level_pct = 0
+            badge_txt = "🔒 BOZOR YOPIQ"
+        elif smart["status"] == "ENTER_BUY" and scan["signal"] == "BUY":
             dir_final = "BUY"
             level_pct = min(99, int((scan["accuracy"] + smart["buy_pct"]) / 2) + 8)
             badge_txt = f"🔥 ULTRA SNAYPER BUY ({level_pct}%)"
@@ -354,7 +384,10 @@ def analyze_combo_asset(item):
 
         rem_pips = total_tp_pips - moved_pips
 
-        if dir_final == "WAIT":
+        if closed_mkt:
+            advice_type = "LATE"
+            advice_text = f"🔒 {close_reason}. Dam olish kunida bitim ochmang!"
+        elif dir_final == "WAIT":
             advice_type = "WAIT"
             advice_text = "⏳ Hali aniq kirish soati kelmadi. Kuting, hozir kirsangiz minusga tushishingiz mumkin."
         elif moved_pips < -int(scan["sl_pips"] * 0.7):
@@ -390,8 +423,10 @@ def analyze_combo_asset(item):
         }
     except Exception:
         return None
+
 def analyze_banks_whales(item):
     try:
+        closed_mkt, close_reason = is_market_closed_uz(item["yf"])
         c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
         c_m5 = fetch_tf_candles("5m", "1d", None, item["yf"])
         if len(c_h1) < 80 or len(c_m5) < 2:
@@ -431,7 +466,9 @@ def analyze_banks_whales(item):
 
         signal = "WAIT"
         bank_type = "Yirik kapital kutilmoqda"
-        if vol_ratio >= 1.45 and (last_c > e20 > e50) and (last_c > last_o or lower_wick > body * 1.3):
+        if closed_mkt:
+            bank_type = "🔒 BOZOR YOPIQ"
+        elif vol_ratio >= 1.45 and (last_c > e20 > e50) and (last_c > last_o or lower_wick > body * 1.3):
             signal = "BUY"
             bank_type = "🟢 BANK VA KITLAR ORDERI (BUY)"
             tp = round(last_c + tp_pips * pip_size, dec)
@@ -449,7 +486,9 @@ def analyze_banks_whales(item):
             moved = 0
 
         rem = tp_pips - moved
-        if signal == "WAIT":
+        if closed_mkt:
+            status_msg = f"🔒 {close_reason}"
+        elif signal == "WAIT":
             status_msg = f"Hajm: {round(vol_ratio, 1)}x (Bank kirishi uchun min 1.5x kerak)"
         elif moved >= int(tp_pips * 0.8) or mins_ago > 90:
             status_msg = f"⛔ KECHIKDINGIZ! {entry_time_str} dan beri +{moved} pips yurdi. Hozir kirsangiz minusga kirasiz!"
@@ -464,7 +503,7 @@ def analyze_banks_whales(item):
             "bank_type": bank_type,
             "session": session_name,
             "entry_time": f"{entry_time_str} ({mins_ago} daqiqa oldin)",
-            "vol_ratio": round(vol_ratio, 1),
+            "vol_ratio": 0 if closed_mkt else round(vol_ratio, 1),
             "entry_price": round(last_c, dec),
             "price": round(now_price, dec),
             "tp": tp,
@@ -495,6 +534,7 @@ def speak():
 
 @app.route('/market')
 def market():
+    closed_mkt, close_reason = is_market_closed_uz("GC=F")
     spot_price = None
     try:
         sq_host = "forex-data-feed." + "swissquote.com"
@@ -523,6 +563,8 @@ def market():
             ])
         return jsonify({
             "price": spot_price or c_m5[-1][4],
+            "closed": closed_mkt,
+            "close_reason": close_reason,
             "m5": c_m5,
             "m15": c_m15,
             "h1": c_h1,
@@ -564,20 +606,43 @@ def banks_route():
     valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["vol_ratio"]))
     return jsonify({"banks": valid})
 
+@app.route('/ai_advisor')
+def ai_advisor():
+    if not client:
+        return jsonify({"error": "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        combos = [r for r in ex.map(analyze_combo_asset, XM_ASSETS) if r is not None]
+    uz_tz = timezone(timedelta(hours=5))
+    now_str = datetime.now(uz_tz).strftime("%Y-%m-%d %H:%M UZB")
+    summary = "\n".join([
+        f"- {c['name']}: Signal={c['dir']}, Daraja={c['level']}%, Vaqt={c['entry_time']}, Narx={c['price']}, TP={c['tp']}, SL={c['sl']}, Holat={c['advice_text']}"
+        for c in combos
+    ])
+    prompt = (
+        f"Sen institutsional bank treyderi va AI moliyaviy tahlilchisan. Hozirgi vaqt: {now_str}.\n"
+        f"Quyida 10 ta XM bozorining jonli ko'rsatkichlari berilgan:\n{summary}\n\n"
+        "Vazifang: Ushbu ma'lumotlarni chuqur tahlil qilib, korrelyatsiya (bir-birini takrorlovchi xavf) va dam olish kuni/sessiya vaqtini hisobga olgan holda O'zbek tilida qisqa va lo'nda xulosa ber:\n"
+        "1. ENG XAVFSIZ KIRISH: [Hozir aynan qaysi 1 yoki 2 ta aktivga kirish eng ma'qul, nima uchun? Agar hammasi yopiq yoki xavfli bo'lsa — 'HOZIR KIRISH TAVSIYA ETILMAYDI' deb yoz]\n"
+        "2. KORRELYATSIYA VA TUZOQ OGOHLANTIRISHI: [Qaysi juftliklar bir vaqtda ochilmasligi kerak va qayerda yolg'on harakat xavfi bor]\n"
+        "3. ANIQ HARAKAT REJASI: [Kirish, SL va Breakeven (50% foydada SL surish) bo'yicha 2 qator tavsiya]"
+    )
+    text, err = ask_gemini([prompt])
+    if text:
+        return jsonify({"advice": text})
+    return jsonify({"error": f"AI tahlil xatosi: {err}"}), 500
+
 @app.route('/analyze', methods=['POST'])
 def analyze():
     if not client:
         return jsonify({"error": "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
     if 'image' not in request.files:
         return jsonify({"error": "Rasm yuklanmadi"}), 400
-
     try:
         file = request.files['image']
         image = Image.open(io.BytesIO(file.read())).convert("RGB")
         image.thumbnail((800, 800))
     except Exception as e:
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
-
     prompt = (
         "Sen Forex, Oltin (XAU/USD), Bitcoin (BTC) va barcha moliya bozorlari bo'yicha professional snayper treyderisan. "
         "Yuklangan grafik skrinshotini chuqur tahlil qil (shamchalar strukturasi, trend chiziqlari, support/resistance darajalari va likvidlik). "
