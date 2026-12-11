@@ -109,15 +109,27 @@ XM_ASSETS = [
 
 def scan_single_asset(item):
     try:
-        candles = fetch_tf_candles("15m", "5d", None, item["yf"])
-        if len(candles) < 65:
+        c_m15 = fetch_tf_candles("15m", "5d", None, item["yf"])
+        c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
+        if len(c_m15) < 70 or len(c_h1) < 60:
             return None
-        closes = [c[4] for c in candles[:-1]]
-        highs = [c[2] for c in candles[:-1]]
-        lows = [c[3] for c in candles[:-1]]
-        opens = [c[1] for c in candles[:-1]]
-        last_c = closes[-1]
-        last_o = opens[-1]
+
+        h1_closes = [c[4] for c in c_h1[:-1]]
+        h1_e20 = ema_val(h1_closes[-40:], 20)
+        h1_e50 = ema_val(h1_closes[-60:], 50)
+        h1_rsi = rsi_val(h1_closes, 14)
+        h1_buy = (h1_closes[-1] > h1_e20 > h1_e50) and (50 < h1_rsi < 72)
+        h1_sell = (h1_closes[-1] < h1_e20 < h1_e50) and (28 < h1_rsi < 50)
+
+        closed = c_m15[:-1]
+        closes = [c[4] for c in closed]
+        highs = [c[2] for c in closed]
+        lows = [c[3] for c in closed]
+        opens = [c[1] for c in closed]
+        vols = [c[5] for c in closed]
+
+        last_c, last_o = closes[-1], opens[-1]
+        prev_c, prev_o = closes[-2], opens[-2]
 
         e9 = ema_val(closes[-30:], 9)
         e20 = ema_val(closes[-60:], 20)
@@ -128,6 +140,8 @@ def scan_single_asset(item):
         h14 = max(highs[-14:])
         l14 = min(lows[-14:])
         stoch = ((last_c - l14) / (h14 - l14) * 100) if h14 != l14 else 50
+        avg_v = sum(vols[-21:-1]) / 20.0
+        vol_ok = vols[-1] >= avg_v * 0.9
 
         checks = [
             (last_c > e9, last_c < e9),
@@ -139,26 +153,26 @@ def scan_single_asset(item):
             (53 < rsi < 66, 34 < rsi < 47),
             (macd > 0, macd < 0),
             (52 < stoch < 76, 24 < stoch < 48),
-            (last_c > last_o, last_c < last_o)
+            (vol_ok and last_c > last_o and prev_c > prev_o, vol_ok and last_c < last_o and prev_c < prev_o)
         ]
         buy_score = sum(1 for b, _ in checks if b)
         sell_score = sum(1 for _, s in checks if s)
 
         atr_vals = [highs[i] - lows[i] for i in range(-14, 0)]
         atr = sum(atr_vals) / len(atr_vals)
-        dyn_pips = max(int(item["tp_pips"] * 0.6), min(int(item["tp_pips"] * 1.5), int((atr * 2.5) / item["pip"])))
-        sl_pips = max(12, int(dyn_pips * 0.5))
+        dyn_pips = max(int(item["tp_pips"] * 0.7), min(int(item["tp_pips"] * 1.5), int((atr * 2.6) / item["pip"])))
+        sl_pips = max(14, int(dyn_pips * 0.5))
 
         signal = "WAIT"
         acc = max(buy_score, sell_score) * 10
-        if buy_score >= 8 and last_c > e50 and (53 < rsi < 66):
+        if buy_score >= 8 and h1_buy and (53 < rsi < 66):
             signal = "BUY"
-            acc = buy_score * 10
+            acc = min(98, buy_score * 10 + 5)
             tp = last_c + dyn_pips * item["pip"]
             sl = last_c - sl_pips * item["pip"]
-        elif sell_score >= 8 and last_c < e50 and (34 < rsi < 47):
+        elif sell_score >= 8 and h1_sell and (34 < rsi < 47):
             signal = "SELL"
-            acc = sell_score * 10
+            acc = min(98, sell_score * 10 + 5)
             tp = last_c - dyn_pips * item["pip"]
             sl = last_c + sl_pips * item["pip"]
         else:
@@ -167,7 +181,7 @@ def scan_single_asset(item):
 
         dec = item["dec"]
         return {
-            "name": item["xm"],
+            "name": f"{item['xm']} (H1+M15)" if signal != "WAIT" else item["xm"],
             "signal": signal,
             "accuracy": acc,
             "price": round(last_c, dec),
