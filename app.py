@@ -68,13 +68,13 @@ def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F"):
                     float(quote["volume"][i] or 100)
                 ])
         candles = candles[-220:]
-        if spot_price and len(candles) > 0:
-            diff = candles[-1][4] - spot_price
+        if spot_price and len(candles) > 0 and candles[-1][4] > 0:
+            ratio = spot_price / candles[-1][4]
             for c in candles:
-                c[1] -= diff
-                c[2] -= diff
-                c[3] -= diff
-                c[4] -= diff
+                c[1] *= ratio
+                c[2] *= ratio
+                c[3] *= ratio
+                c[4] *= ratio
         return candles
 
 def ema_val(data, p):
@@ -110,7 +110,7 @@ XM_ASSETS = [
 def scan_single_asset(item):
     try:
         candles = fetch_tf_candles("15m", "5d", None, item["yf"])
-        if len(candles) < 55:
+        if len(candles) < 65:
             return None
         closes = [c[4] for c in candles[:-1]]
         highs = [c[2] for c in candles[:-1]]
@@ -136,9 +136,9 @@ def scan_single_asset(item):
             (last_c > sma20, last_c < sma20),
             (e9 > e20, e9 < e20),
             (e20 > e50, e20 < e50),
-            (52 < rsi < 74, 26 < rsi < 48),
+            (53 < rsi < 66, 34 < rsi < 47),
             (macd > 0, macd < 0),
-            (52 < stoch < 82, 18 < stoch < 48),
+            (52 < stoch < 76, 24 < stoch < 48),
             (last_c > last_o, last_c < last_o)
         ]
         buy_score = sum(1 for b, _ in checks if b)
@@ -147,16 +147,16 @@ def scan_single_asset(item):
         atr_vals = [highs[i] - lows[i] for i in range(-14, 0)]
         atr = sum(atr_vals) / len(atr_vals)
         dyn_pips = max(int(item["tp_pips"] * 0.6), min(int(item["tp_pips"] * 1.5), int((atr * 2.5) / item["pip"])))
-        sl_pips = max(10, int(dyn_pips * 0.5))
+        sl_pips = max(12, int(dyn_pips * 0.5))
 
         signal = "WAIT"
         acc = max(buy_score, sell_score) * 10
-        if buy_score >= 7 and buy_score > sell_score:
+        if buy_score >= 8 and last_c > e50 and (53 < rsi < 66):
             signal = "BUY"
             acc = buy_score * 10
             tp = last_c + dyn_pips * item["pip"]
             sl = last_c - sl_pips * item["pip"]
-        elif sell_score >= 7 and sell_score > buy_score:
+        elif sell_score >= 8 and last_c < e50 and (34 < rsi < 47):
             signal = "SELL"
             acc = sell_score * 10
             tp = last_c - dyn_pips * item["pip"]
@@ -188,8 +188,6 @@ def analyze_smart_money(item):
         closed = candles[:-1]
         closes = [c[4] for c in closed]
         opens = [c[1] for c in closed]
-        highs = [c[2] for c in closed]
-        lows = [c[3] for c in closed]
         vols = [c[5] for c in closed]
 
         last_c = closes[-1]
@@ -203,18 +201,9 @@ def analyze_smart_money(item):
         prev_vol_ratio = (vols[-2] / avg_vol) if avg_vol > 0 else 1.0
 
         buy_pts = 50
-        if last_c > e20:
-            buy_pts += 12
-        else:
-            buy_pts -= 12
-        if e20 > e50:
-            buy_pts += 12
-        else:
-            buy_pts -= 12
-        if last_c > opens[-1]:
-            buy_pts += 8
-        else:
-            buy_pts -= 8
+        buy_pts += 12 if last_c > e20 else -12
+        buy_pts += 12 if e20 > e50 else -12
+        buy_pts += 8 if last_c > opens[-1] else -8
         if rsi > 52:
             buy_pts += min(12, int((rsi - 50) * 0.6))
         elif rsi < 48:
@@ -224,11 +213,11 @@ def analyze_smart_money(item):
         sell_pct = 100 - buy_pct
         dec = item["dec"]
 
-        if buy_pct >= 72 and vol_ratio >= 1.1:
+        if buy_pct >= 74 and vol_ratio >= 1.15:
             status = "ENTER_BUY"
             title = "🟢 KUCHLI TREYDERLAR KIRDI (BUY)"
             detail = f"Yirik kapital {round(last_c, dec)} narxda BUY ga kirdi (Hajm: {round(vol_ratio, 1)}x)"
-        elif sell_pct >= 72 and vol_ratio >= 1.1:
+        elif sell_pct >= 74 and vol_ratio >= 1.15:
             status = "ENTER_SELL"
             title = "🔴 KUCHLI TREYDERLAR KIRDI (SELL)"
             detail = f"Yirik kapital {round(last_c, dec)} narxda SELL ga kirdi (Hajm: {round(vol_ratio, 1)}x)"
@@ -262,7 +251,7 @@ def index():
 def speak():
     text = request.args.get("text", "Signal tayyor")
     try:
-        tts = gTTS(text=text, lang='tr')
+        tts = gTTS(text=text, lang='ru')
         fp = io.BytesIO()
         tts.write_to_fp(fp)
         fp.seek(0)
@@ -277,6 +266,7 @@ def market():
         sq_host = "forex-data-feed." + "swissquote.com"
         sq_url = "https://" + sq_host + "/public-quotes/bboquotes/instrument/XAU/USD"
         req_sq = urllib.request.Request(sq_url, headers={'User-Agent': 'Mozilla/5.0'})
+        
         with urllib.request.urlopen(req_sq, timeout=5) as r_sq:
             sq_data = json.loads(r_sq.read().decode())
             spot_price = float(sq_data[0]["spreadProfilePrices"][0]["bid"])
