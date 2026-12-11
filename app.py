@@ -179,57 +179,86 @@ def scan_single_asset(item):
         }
     except Exception:
         return None
-
 def analyze_smart_money(item):
     try:
-        candles = fetch_tf_candles("1h", "1mo", None, item["yf"])
-        if len(candles) < 60:
+        c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
+        if len(c_h1) < 80:
             return None
-        closed = candles[:-1]
+        closed = c_h1[:-1]
         closes = [c[4] for c in closed]
         opens = [c[1] for c in closed]
+        highs = [c[2] for c in closed]
+        lows = [c[3] for c in closed]
         vols = [c[5] for c in closed]
 
-        last_c = closes[-1]
+        c_h4 = []
+        for i in range(0, len(closed) - 3, 4):
+            grp = closed[i:i+4]
+            c_h4.append(grp[-1][4])
+        h4_e20 = ema_val(c_h4[-20:], 20) if len(c_h4) >= 20 else closes[-1]
+        h4_up = c_h4[-1] > h4_e20
+
+        last_c, last_o, last_h, last_l = closes[-1], opens[-1], highs[-1], lows[-1]
         prev_c = closes[-2]
         e20 = ema_val(closes[-40:], 20)
         e50 = ema_val(closes[-60:], 50)
-        rsi = rsi_val(closes, 14)
+        e200 = ema_val(closes[-150:], 200) if len(closes) >= 150 else e50
 
-        avg_vol = sum(vols[-20:-1]) / 19.0 if len(vols) >= 20 else 100.0
+        avg_vol = sum(vols[-21:-1]) / 20.0
         vol_ratio = (vols[-1] / avg_vol) if avg_vol > 0 else 1.0
         prev_vol_ratio = (vols[-2] / avg_vol) if avg_vol > 0 else 1.0
 
-        buy_pts = 50
-        buy_pts += 12 if last_c > e20 else -12
-        buy_pts += 12 if e20 > e50 else -12
-        buy_pts += 8 if last_c > opens[-1] else -8
-        if rsi > 52:
-            buy_pts += min(12, int((rsi - 50) * 0.6))
-        elif rsi < 48:
-            buy_pts -= min(12, int((50 - rsi) * 0.6))
+        body = abs(last_c - last_o)
+        upper_wick = last_h - max(last_c, last_o)
+        lower_wick = min(last_c, last_o) - last_l
+        atr = sum(highs[i] - lows[i] for i in range(-14, 0)) / 14.0
 
-        buy_pct = max(8, min(92, buy_pts))
+        buy_pts = 50
+        buy_pts += 10 if last_c > e20 else -10
+        buy_pts += 10 if e20 > e50 else -10
+        buy_pts += 8 if last_c > e200 else -8
+        buy_pts += 8 if h4_up else -8
+        buy_pts += 6 if last_c > last_o else -6
+        if lower_wick > body * 1.5 and vol_ratio >= 1.2:
+            buy_pts += 10
+        if upper_wick > body * 1.5 and vol_ratio >= 1.2:
+            buy_pts -= 10
+
+        buy_pct = max(5, min(95, buy_pts))
         sell_pct = 100 - buy_pct
         dec = item["dec"]
 
-        if buy_pct >= 74 and vol_ratio >= 1.15:
+        tp_dist = round(atr * 2.2, dec)
+        sl_dist = round(atr * 1.1, dec)
+
+        if buy_pct >= 76 and vol_ratio >= 1.25 and h4_up:
             status = "ENTER_BUY"
-            title = "🟢 KUCHLI TREYDERLAR KIRDI (BUY)"
-            detail = f"Yirik kapital {round(last_c, dec)} narxda BUY ga kirdi (Hajm: {round(vol_ratio, 1)}x)"
-        elif sell_pct >= 74 and vol_ratio >= 1.15:
+            title = "🟢 BANKLAR KIRDI (KUCHLI BUY)"
+            tp = round(last_c + tp_dist, dec)
+            sl = round(last_c - sl_dist, dec)
+            detail = (
+                f"H1+H4 tasdiqlangan! Yirik kapital {round(last_c, dec)} da BUY ochdi (Hajm: {round(vol_ratio, 1)}x) | "
+                f"TP: {tp} | SL: {sl}"
+            )
+        elif sell_pct >= 76 and vol_ratio >= 1.25 and not h4_up:
             status = "ENTER_SELL"
-            title = "🔴 KUCHLI TREYDERLAR KIRDI (SELL)"
-            detail = f"Yirik kapital {round(last_c, dec)} narxda SELL ga kirdi (Hajm: {round(vol_ratio, 1)}x)"
-        elif (prev_vol_ratio >= 1.2 and vol_ratio < 0.85) or (45 <= buy_pct <= 55):
+            title = "🔴 BANKLAR KIRDI (KUCHLI SELL)"
+            tp = round(last_c - tp_dist, dec)
+            sl = round(last_c + sl_dist, dec)
+            detail = (
+                f"H1+H4 tasdiqlangan! Yirik kapital {round(last_c, dec)} da SELL ochdi (Hajm: {round(vol_ratio, 1)}x) | "
+                f"TP: {tp} | SL: {sl}"
+            )
+        elif (prev_vol_ratio >= 1.35 and vol_ratio < 0.8) or (44 <= buy_pct <= 56):
             status = "EXITED"
             title = "⚪ POZITSIYADAN CHIQDI (FOYDA OLINDI)"
-            detail = f"Kuchli treyderlar {round(prev_c, dec)} atrofida bitimlarni yopib chiqdi, yangi kirish kutilmoqda"
+            detail = f"Yirik o'yinchilar {round(prev_c, dec)} atrofida bitimlarni yopdi. Hozir bozor dam olmoqda, kirmang."
         else:
             status = "HOLDING"
             side = "BUY" if buy_pct > 55 else "SELL"
-            title = f"🟡 KUZATUVDA ({side} USTUN)"
-            detail = f"Kuchli oqim kutilmoqda (Joriy narx: {round(last_c, dec)})"
+            h4_txt = "H4: BUY" if h4_up else "H4: SELL"
+            title = f"🟡 KUZATUVDA ({side} | {h4_txt})"
+            detail = f"Hajm kutilmoqda ({round(vol_ratio, 1)}x / min 1.3x kerak) | Narx: {round(last_c, dec)}"
 
         return {
             "name": item["xm"],
@@ -266,7 +295,6 @@ def market():
         sq_host = "forex-data-feed." + "swissquote.com"
         sq_url = "https://" + sq_host + "/public-quotes/bboquotes/instrument/XAU/USD"
         req_sq = urllib.request.Request(sq_url, headers={'User-Agent': 'Mozilla/5.0'})
-        
         with urllib.request.urlopen(req_sq, timeout=5) as r_sq:
             sq_data = json.loads(r_sq.read().decode())
             spot_price = float(sq_data[0]["spreadProfilePrices"][0]["bid"])
