@@ -29,6 +29,10 @@ body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px;}
 .tab-btn{background:#1e2329;color:#848e9c;border:1px solid #2b3139;padding:9px 4px;border-radius:6px;font-weight:bold;font-size:11px;cursor:pointer;}
 .tab-btn.active{background:#f0b90b;color:#000;border-color:#f0b90b;}
+@keyframes blinkGreen{0%,100%{background:#0ecb81;color:#000;box-shadow:0 0 10px #0ecb81;}50%{background:#0f241d;color:#0ecb81;box-shadow:none;}}
+@keyframes blinkRed{0%,100%{background:#f6465d;color:#fff;box-shadow:0 0 10px #f6465d;}50%{background:#261317;color:#f6465d;box-shadow:none;}}
+.blink-buy{animation:blinkGreen 1s infinite;border-color:#0ecb81 !important;}
+.blink-sell{animation:blinkRed 1s infinite;border-color:#f6465d !important;}
 .tab-content{display:none;}.tab-content.active{display:block;}
 .box{background:#1e2329;padding:12px;border-radius:10px;border:1px solid #2b3139;margin-bottom:8px;}
 .ind-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:8px;font-size:11px;}
@@ -58,7 +62,7 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
 <body>
 
 <div class="header">
-  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO (SNAYPER V3)</b>
+  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO (SNAYPER V4)</b>
   <button id="soundBtn" class="sound-btn" onclick="toggleSound()">🔇 OVOZNI YOQISH</button>
 </div>
 
@@ -102,9 +106,10 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <button class="tab-btn active" onclick="openTab('tab-chart',this)">JONLI GRAFIK</button>
   <button class="tab-btn" onclick="openTab('tab-scanner',this)">BOZOR SKANERI</button>
   <button class="tab-btn" onclick="openTab('tab-smart',this)">KUCHLI TREYDERLAR</button>
+  <button class="tab-btn" onclick="openTab('tab-written',this)">SNAYPER MARKAZ</button>
+  <button id="bankTabBtn" class="tab-btn" onclick="openTab('tab-banks',this)">🏦 BANKLAR & KITLAR</button>
   <button class="tab-btn" onclick="openTab('tab-history',this)">SIGNALLAR TARIXI</button>
-  <button class="tab-btn" onclick="openTab('tab-written',this)">YOZMA TAHLIL</button>
-  <button class="tab-btn" onclick="openTab('tab-screen',this)">SKRINSHOT</button>
+  <button class="tab-btn" style="grid-column:span 3;" onclick="openTab('tab-screen',this)">📷 MT5 SKRINSHOT TAHLILI</button>
 </div>
 
 <div id="tab-chart" class="tab-content active">
@@ -162,6 +167,26 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   </div>
 </div>
 
+<div id="tab-written" class="tab-content">
+  <div class="box">
+    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">🎯 SNAYPER MARKAZ (SKANER + BANKLAR + VAQT)</h3>
+    <button id="comboBtn" class="btn" style="margin-top:0;margin-bottom:10px;" onclick="runCombo()">⚡ KUCHLI SIGNALLAR VA VAQTNI ANIQLASH</button>
+    <div id="combo-results">
+      <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Tugmani bosing — Skaner va Kuchli treyderlar birlashgan signal darajasi (%), Birja sessiyasi va kirish soati chiqadi.</div>
+    </div>
+  </div>
+</div>
+
+<div id="tab-banks" class="tab-content">
+  <div class="box">
+    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">🏦 BANKLAR & KITLAR (FAQAT YIRIK ORDERLAR)</h3>
+    <button id="banksBtn" class="btn" style="margin-top:0;margin-bottom:10px;" onclick="runBanks()">🏛️ BANK VA KITLAR KIRISHINI TEKSHIRISH</button>
+    <div id="banks-results">
+      <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Faqat 1.5x+ hajm bilan kirgan markaziy banklar va yirik fondlar signali ko'rinadi.</div>
+    </div>
+  </div>
+</div>
+
 <div id="tab-history" class="tab-content">
   <div class="box">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -177,13 +202,6 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
     <div id="history-list" style="max-height:280px;overflow-y:auto;">
       <div style="color:#848e9c;font-size:12px;text-align:center;padding:15px;">Hozircha yopilgan signallar yo'q. TP yoki SL urilganda avtomatik shu yerga tushadi.</div>
     </div>
-  </div>
-</div>
-
-<div id="tab-written" class="tab-content">
-  <div class="box">
-    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">XM GOLD# ANIQ SNAYPER TAHLILI</h3>
-    <div id="written-analysis" style="white-space:pre-line;font-size:13px;line-height:1.6;">Ma'lumotlar yuklanmoqda...</div>
   </div>
 </div>
 
@@ -213,11 +231,11 @@ currentAudio.play().catch(()=>{});
 }
 function toggleSound(){
 soundOn=!soundOn;const b=document.getElementById('soundBtn');
-if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Ovozli kuzatuv yoqildi!");}
+if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Голосовое наблюдение включено! Снайпер система активна.");}
 else{b.innerText="🔇 OVOZNI YOQISH";b.classList.remove('on');if(currentAudio)currentAudio.pause();}
 }
 
-let currentPrice=0,selectedPips=250,lastScanData=[];
+let currentPrice=0,selectedPips=250,lastScanData=[],lastBankAlert="";
 let activeTrades=JSON.parse(localStorage.getItem('xm_gold_trades'))||{150:null,250:null,500:null,700:null};
 let tradeHistory=JSON.parse(localStorage.getItem('xm_gold_history'))||[];
 
@@ -268,10 +286,11 @@ document.getElementById('timer-150').innerText=fmt((4-(m%5))*60+(59-s),true);
 document.getElementById('timer-250').innerText=fmt((14-(m%15))*60+(59-s),true);
 document.getElementById('timer-500').innerText=fmt((59-m)*60+(59-s),true);
 document.getElementById('timer-700').innerText=fmt(((3-(h%4))*3600)+((59-m)*60)+(59-s),true);
-let sess="OSIYO";
-if(h>=13&&h<18)sess="LONDON";
-else if(h>=18&&h<23)sess="LONDON + NYU-YORK";
-else if(h>=23||h<3)sess="NYU-YORK";
+let sess="OSIYO (TOKIO)";
+if(h>=12&&h<13)sess="FRANKFURT";
+else if(h>=13&&h<17)sess="LONDON (BoE)";
+else if(h>=17&&h<23)sess="LONDON + NYU-YORK (FED)";
+else if(h>=23||h<3)sess="NYU-YORK (NYSE)";
 document.getElementById('session-name').innerText=sess;
 }
 function fmt(sec,hr){const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60,p=n=>n<10?"0"+n:n;return hr?`${p(h)}:${p(m)}:${p(s)}`:`${p(m)}:${p(s)}`;}
@@ -299,7 +318,7 @@ const wr=((h14-lastC)/(h14-l14))*-100;vote(wr>-48&&wr<-22,wr<-52&&wr>-78,'i11');
 vote(lastC>s20,lastC<s20,'i12');
 const midD=(Math.max(...highs.slice(-20))+Math.min(...lows.slice(-20)))/2;vote(lastC>midD,lastC<midD,'i13');
 vote(e20>s20,e20<s20,'i14');
-const strongImpuls=Math.abs(e20-e50)>1.2;vote(strongImpuls&&e20>e50,strongImpuls&&e20<e50,'i15');
+const strongImpuls=Math.abs(e20-e50)>1.1;vote(strongImpuls&&e20>e50,strongImpuls&&e20<e50,'i15');
 const avgV=calcSMA(vols,20);const volOk=vols.at(-1)>=avgV*0.85;vote(volOk&&lastC>e9,volOk&&lastC<e9,'i16');
 
 const twoCandlesBuy=(lastC>lastO)&&(prevC>prevO);
@@ -324,7 +343,7 @@ if(mv>=pips){
 tr.status="DONE";saveTrades();addHistoryRecord(pips,tr,"TP",currentPrice,mv);
 btn.className="pips-btn done-tp";sig.className="pips-status wait";
 sig.innerText=`✅ YETDI: +${pips} PIPS!`;prog.innerText=`Entry: ${tr.entry.toFixed(2)} -> TP: ${tr.tp.toFixed(2)} (+${mv} pips)`;
-speakText(`Tabriklayman! ${pips} pips ${tr.dir} maqsadiga yetdi!`);
+speakText(`Поздравляю! Цель ${pips} пипс ${tr.dir==="BUY"?"БАЙ":"СЕЛЛ"} достигнута!`);
 setTimeout(()=>{activeTrades[pips]=null;saveTrades();},60000);return;
 }else if(mv<=-Math.round(pips*0.55)){
 tr.status="SL";saveTrades();addHistoryRecord(pips,tr,"SL",currentPrice,mv);
@@ -341,17 +360,19 @@ prog.innerText=`Ketmoqda: ${mv>=0?"+":""}${mv} / +${pips} pips`;return;
 btn.className="pips-btn"+(selectedPips===pips?" selected":"");
 
 let canBuy=false,canSell=false;
-const h1Dir=(rH1&&rH1.buy>=10)?"BUY":((rH1&&rH1.sell>=10)?"SELL":"NEYTRAL");
+const h1SoftBuy=rH1&&rH1.buy>=8&&rH1.buy>rH1.sell;
+const h1SoftSell=rH1&&rH1.sell>=8&&rH1.sell>rH1.buy;
+const h1Strong=(rH1&&rH1.buy>=10)?"BUY":((rH1&&rH1.sell>=10)?"SELL":"NEYTRAL");
 
 if(pips===150){
-canBuy=tfRes.buy>=12&&h1Dir==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&(tfRes.rsi>=50&&tfRes.rsi<=68);
-canSell=tfRes.sell>=12&&h1Dir==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&(tfRes.rsi>=32&&tfRes.rsi<=50);
+canBuy=tfRes.buy>=12&&h1SoftBuy&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&(tfRes.rsi>=50&&tfRes.rsi<=68);
+canSell=tfRes.sell>=12&&h1SoftSell&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&(tfRes.rsi>=32&&tfRes.rsi<=50);
 }else if(pips===250){
-canBuy=tfRes.buy>=13&&h1Dir==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&(tfRes.rsi>=50&&tfRes.rsi<=68);
-canSell=tfRes.sell>=13&&h1Dir==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&(tfRes.rsi>=32&&tfRes.rsi<=50);
+canBuy=tfRes.buy>=13&&h1SoftBuy&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&(tfRes.rsi>=50&&tfRes.rsi<=68);
+canSell=tfRes.sell>=13&&h1SoftSell&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&(tfRes.rsi>=32&&tfRes.rsi<=50);
 }else if(pips===500){
-canBuy=tfRes.buy>=12&&h1Dir==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&(tfRes.rsi>=50&&tfRes.rsi<=68);
-canSell=tfRes.sell>=12&&h1Dir==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&(tfRes.rsi>=32&&tfRes.rsi<=50);
+canBuy=tfRes.buy>=12&&h1Strong==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&(tfRes.rsi>=50&&tfRes.rsi<=68);
+canSell=tfRes.sell>=12&&h1Strong==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&(tfRes.rsi>=32&&tfRes.rsi<=50);
 }else{
 canBuy=tfRes.buy>=14&&mainTrend==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&tfRes.safeBuyZone&&tfRes.aboveE200;
 canSell=tfRes.sell>=14&&mainTrend==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&tfRes.safeSellZone&&tfRes.belowE200;
@@ -362,18 +383,18 @@ const dm=pips/10,sm=dm*0.55;
 activeTrades[pips]={dir:"BUY",entry:currentPrice,tp:currentPrice+dm,sl:currentPrice-sm,score:tfRes.buy,status:"ACTIVE"};
 saveTrades();btn.classList.add('active-buy');sig.className="pips-status buy";
 sig.innerText=`BUY ↑ (${tfRes.buy}/16) BOSHLANDI`;prog.innerText=`Kirish: ${currentPrice.toFixed(2)} -> Maqsad: +${pips} pips`;
-speakText(`Diqqat! Snayper ${pips} pips BUY signali keldi!`);
+speakText(`Внимание! Снайпер сигнал на покупку БАЙ, ${pips} пипс!`);
 }else if(canSell){
 const dm=pips/10,sm=dm*0.55;
 activeTrades[pips]={dir:"SELL",entry:currentPrice,tp:currentPrice-dm,sl:currentPrice+sm,score:tfRes.sell,status:"ACTIVE"};
 saveTrades();btn.classList.add('active-sell');sig.className="pips-status sell";
 sig.innerText=`SELL ↓ (${tfRes.sell}/16) BOSHLANDI`;prog.innerText=`Kirish: ${currentPrice.toFixed(2)} -> Maqsad: +${pips} pips`;
-speakText(`Diqqat! Snayper ${pips} pips SELL signali keldi!`);
+speakText(`Внимание! Снайпер сигнал на продажу СЕЛЛ, ${pips} пипс!`);
 }else{
-const activeTrend=(pips===700)?mainTrend:h1Dir;
+const activeTrend=(pips===700)?mainTrend:(pips===500?h1Strong:(h1SoftBuy?"BUY":(h1SoftSell?"SELL":"NEYTRAL")));
 const maxS=activeTrend==="BUY"?tfRes.buy:(activeTrend==="SELL"?tfRes.sell:Math.max(tfRes.buy,tfRes.sell));
 sig.className="pips-status wait";sig.innerText=`KUTISH (${maxS}/16 tasdiq)`;
-let reason=(pips===700)?`H1+H4 trend (${mainTrend}) kutilmoqda`:`H1 trend (${h1Dir}) kutilmoqda`;
+let reason=(pips===700)?`H1+H4 trend (${mainTrend}) kutilmoqda`:`H1 trend (${activeTrend}) kutilmoqda`;
 if(activeTrend!=="NEYTRAL"&&maxS>=11){
 if(tfRes.candleDir!==activeTrend)reason=`2 ta ketma-ket shamcha kutilmoqda`;
 else if(!tfRes.strongImpuls)reason=`Bozor impulsi kuchsiz (Flet)`;
@@ -391,25 +412,15 @@ currentPrice=parseFloat(data.price);
 document.getElementById('live-price').innerText=currentPrice.toFixed(2)+" $";
 const rM5=analyzeCandles(data.m5,false),rM15=analyzeCandles(data.m15,true),rH1=analyzeCandles(data.h1,false),rH4=analyzeCandles(data.h4,false);
 
-const h1Dir=rH1.buy>=10?"BUY":(rH1.sell>=10?"SELL":"NEYTRAL");
+const h1Dir=rH1.buy>=9?"BUY":(rH1.sell>=9?"SELL":"NEYTRAL");
 const mainTrend=(rH1.buy>=11&&rH4.buy>=10)?"BUY":((rH1.sell>=11&&rH4.sell>=10)?"SELL":"NEYTRAL");
 const sc=document.getElementById('score-badge');
 if(h1Dir==="BUY"){sc.innerText=`BUY ↑ (${rH1.buy}/16)`;sc.className="buy";}
 else if(h1Dir==="SELL"){sc.innerText=`SELL ↓ (${rH1.sell}/16)`;sc.className="sell";}
-else{sc.innerText=`NEYTRAL`;sc.className="wait";}
+else{sc.innerText=`NEYTRAL (${rH1.buy}/${rH1.sell})`;sc.className="wait";}
 
 processPipsTracker(150,rM5,mainTrend,rH1);processPipsTracker(250,rM15,mainTrend,rH1);processPipsTracker(500,rH1,mainTrend,rH1);processPipsTracker(700,rH4,mainTrend,rH1);
 selectPips(selectedPips);
-let lines=[];
-const pList=[150,250,500,700];
-pList.forEach(p=>{
-const t=activeTrades[p];
-if(t&&t.status==="ACTIVE"){
-const mv=t.dir==="BUY"?Math.round((currentPrice-t.entry)*10):Math.round((t.entry-currentPrice)*10);
-lines.push(`• ${p} PIPS: ${t.dir} FAOL | Kirish: ${t.entry.toFixed(2)} | Yurdi: ${mv>=0?'+':''}${mv}/${p} pips | TP: ${t.tp.toFixed(2)} | SL: ${t.sl.toFixed(2)}`);
-}else lines.push(`• ${p} PIPS: Kutilmoqda (H1=${h1Dir})`);
-});
-document.getElementById('written-analysis').innerText=`XM GOLD# NARX: ${currentPrice.toFixed(2)} $\nASOSIY TREND (H1): ${h1Dir}\n\nKUZATUV HOLATI:\n${lines.join("\n")}`;
 }catch(e){}
 }
 
@@ -426,7 +437,6 @@ det.innerHTML=`<b style="color:#0ecb81;">🔥 FAOL KUZATUV: ${p} PIPS (${t.dir})
 det.innerHTML=`<b style="color:#f0b90b;">⏳ ${p} PIPS — ANIQ SNAYPER SIGNALI KUTILMOQDA</b><br>• Hozirgi narx: <b>${currentPrice.toFixed(2)} $</b><br>• Katta trend (<b>H1</b>), indikatorlar va 2 ta ketma-ket shamcha birlashganda signal yonadi.`;
 }
 }
-
 async function runScanner(){
 const btn=document.getElementById('scanBtn'),box=document.getElementById('scan-results');
 btn.disabled=true;btn.innerText="⏳ 10 TA XM BOZORI TEKSHIRILMOQDA...";
@@ -436,7 +446,7 @@ const r=await fetch('/scan'),d=await r.json();
 lastScanData=d.markets||[];
 renderScanResults();
 const readyCount=lastScanData.filter(x=>x.signal!=="WAIT").length;
-if(readyCount>0)speakText(`Skaner tugadi! ${readyCount} ta bozorda tayyor kirish signali topildi!`);
+if(readyCount>0)speakText(`Сканер завершён! Найдено ${readyCount} точных сигналов для входа!`);
 }catch(e){
 box.innerHTML=`<div style="color:#f6465d;font-size:12px;text-align:center;">Skaner xatosi yuz berdi. Qayta urinib ko'ring.</div>`;
 }finally{
@@ -489,26 +499,104 @@ return;
 }
 box.innerHTML=list.map(t=>{
 return `<div class="scan-card ${t.status}">
-<div class="scan-head">
-<b>${t.name}</b>
-<span style="font-size:11px;font-weight:bold;">${t.title}</span>
-</div>
-<div class="sent-labels">
-<span class="buy">BUY: ${t.buy_pct}%</span>
-<span class="sell">SELL: ${t.sell_pct}%</span>
-</div>
+<div class="scan-head"><b>${t.name}</b><span style="font-size:11px;font-weight:bold;">${t.title}</span></div>
+<div class="sent-labels"><span class="buy">BUY: ${t.buy_pct}%</span><span class="sell">SELL: ${t.sell_pct}%</span></div>
 <div class="sent-bar"><div class="sent-buy" style="width:${t.buy_pct}%;"></div></div>
 <div style="color:#eaecef;">• ${t.detail}</div>
 </div>`;
 }).join("");
 }catch(e){
-box.innerHTML=`<div style="color:#f6465d;font-size:12px;text-align:center;">Xatolik yuz berdi. Qayta urinib ko'ring.</div>`;
+box.innerHTML=`<div style="color:#f6465d;font-size:12px;text-align:center;">Xatolik yuz berdi.</div>`;
 }finally{
 btn.disabled=false;btn.innerText="🐋 YIRIK TREYDERLARNI TEKSHIRISH";
 }
 }
 
-renderHistory();updateMarket();setInterval(updateMarket,5000);
+async function runCombo(){
+const btn=document.getElementById('comboBtn'),box=document.getElementById('combo-results');
+btn.disabled=true;btn.innerText="⏳ KIRISH VAQTI VA PIPS HISOBLANMOQDA...";
+box.innerHTML=`<div style="color:#f0b90b;font-size:12px;text-align:center;padding:15px;">Skaner, Banklar va Birja sessiyasi tahlil qilinmoqda...</div>`;
+try{
+const r=await fetch('/combo'),d=await r.json();
+const list=d.combos||[];
+const bal=parseFloat(document.getElementById('scan-bal').value)||100;
+const rPct=parseFloat(document.getElementById('scan-risk').value)||2;
+const maxRiskUsd=(bal*rPct)/100;
+box.innerHTML=list.map(c=>{
+const rawLot=maxRiskUsd/(c.sl_pips*c.pip_usd);
+const lot=Math.max(0.01,Math.floor(rawLot*100)/100);
+const advColor=c.advice_type==="GOOD"?"#0ecb81":(c.advice_type==="WARN"?"#f0b90b":"#f6465d");
+if(c.dir==="WAIT"){
+return `<div class="scan-card">
+<div class="scan-head"><b>${c.name}</b><span class="badge WAIT">${c.badge}</span></div>
+<div style="color:#f0b90b;font-size:11px;">${c.session}</div>
+<div style="color:#848e9c;">Vaqt: <b>${c.entry_time}</b> | Narx: <b>${c.price}</b></div>
+<div style="color:${advColor};margin-top:4px;font-weight:bold;">${c.advice_text}</div>
+</div>`;
+}
+return `<div class="scan-card ${c.dir}">
+<div class="scan-head"><b>${c.name}</b><span class="badge ${c.dir}">${c.badge}</span></div>
+<div style="color:#f0b90b;font-size:11px;margin-bottom:3px;">${c.session}</div>
+<div>• <b>Kirish soati:</b> <b style="color:#fff;">${c.entry_time}</b> (Kirish: <b>${c.entry_price}</b> ➔ Hozir: <b>${c.price}</b>)</div>
+<div>• <b>TP:</b> <span class="buy">${c.tp} (+${c.tp_pips}p)</span> | <b>SL:</b> <span class="sell">${c.sl} (-${c.sl_pips}p)</span> | <b>Lot:</b> <b style="color:#f0b90b;">${lot.toFixed(2)}</b></div>
+<div style="background:#0b0e11;padding:6px 8px;border-radius:5px;border:1px solid ${advColor};color:${advColor};margin-top:5px;font-weight:bold;">${c.advice_text}</div>
+</div>`;
+}).join("");
+}catch(e){
+box.innerHTML=`<div style="color:#f6465d;font-size:12px;text-align:center;">Xatolik yuz berdi.</div>`;
+}finally{
+btn.disabled=false;btn.innerText="⚡ KUCHLI SIGNALLAR VA VAQTNI ANIQLASH";
+}
+}
+
+async function runBanks(silent=false){
+const btn=document.getElementById('banksBtn'),box=document.getElementById('banks-results'),tabBtn=document.getElementById('bankTabBtn');
+if(!silent&&btn){btn.disabled=true;btn.innerText="⏳ BANK VA KITLAR ORDERLARI TEKSHIRILMOQDA...";}
+try{
+const r=await fetch('/banks'),d=await r.json();
+const list=d.banks||[];
+const activeBuy=list.find(x=>x.signal==="BUY");
+const activeSell=list.find(x=>x.signal==="SELL");
+tabBtn.classList.remove('blink-buy','blink-sell');
+if(activeBuy){
+tabBtn.classList.add('blink-buy');
+const key=`BUY_${activeBuy.name}_${activeBuy.entry_time}`;
+if(lastBankAlert!==key){lastBankAlert=key;speakText(`Внимание! Крупные банки и киты вошли в покупку БАЙ по ${activeBuy.name}!`);}
+}else if(activeSell){
+tabBtn.classList.add('blink-sell');
+const key=`SELL_${activeSell.name}_${activeSell.entry_time}`;
+if(lastBankAlert!==key){lastBankAlert=key;speakText(`Внимание! Крупные банки и киты вошли в продажу СЕЛЛ по ${activeSell.name}!`);}
+}
+if(!box)return;
+const bal=parseFloat(document.getElementById('scan-bal').value)||100;
+const rPct=parseFloat(document.getElementById('scan-risk').value)||2;
+const maxRiskUsd=(bal*rPct)/100;
+box.innerHTML=list.map(b=>{
+const rawLot=maxRiskUsd/(b.sl_pips*b.pip_usd);
+const lot=Math.max(0.01,Math.floor(rawLot*100)/100);
+const blinkCls=b.signal==="BUY"?"blink-buy":(b.signal==="SELL"?"blink-sell":"");
+if(b.signal==="WAIT"){
+return `<div class="scan-card">
+<div class="scan-head"><b>${b.name}</b><span class="badge WAIT">${b.bank_type}</span></div>
+<div style="color:#848e9c;">${b.session} | ${b.status_msg}</div>
+</div>`;
+}
+return `<div class="scan-card ${b.signal}" style="border-width:2px;">
+<div class="scan-head"><b>${b.name}</b><span class="badge ${b.signal} ${blinkCls}">${b.bank_type} (${b.vol_ratio}x)</span></div>
+<div style="color:#f0b90b;font-size:11px;margin-bottom:3px;">${b.session}</div>
+<div>• <b>Bank kirgan soat:</b> <b>${b.entry_time}</b> (Narx: <b>${b.entry_price}</b> ➔ Hozir: <b>${b.price}</b>)</div>
+<div>• <b>TP:</b> <span class="buy">${b.tp} (+${b.tp_pips}p)</span> | <b>SL:</b> <span class="sell">${b.sl} (-${b.sl_pips}p)</span> | <b>Lot:</b> <b style="color:#f0b90b;">${lot.toFixed(2)}</b></div>
+<div style="background:#0b0e11;padding:6px 8px;border-radius:5px;border:1px solid #f0b90b;color:#fff;margin-top:5px;font-weight:bold;">${b.status_msg}</div>
+</div>`;
+}).join("");
+}catch(e){}finally{
+if(!silent&&btn){btn.disabled=false;btn.innerText="🏛️ BANK VA KITLAR KIRISHINI TEKSHIRISH";}
+}
+}
+
+renderHistory();updateMarket();runBanks(true);
+setInterval(updateMarket,5000);
+setInterval(()=>runBanks(true),30000);
 
 async function analyzeImage(){
 const inp=document.getElementById('imageInput'),btn=document.getElementById('analyzeBtn'),box=document.getElementById('resultBox');
