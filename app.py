@@ -2,6 +2,7 @@ import os
 import io
 import urllib.request
 import json
+from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, render_template, request, jsonify, send_file
 from google import genai
@@ -13,10 +14,23 @@ app = Flask(__name__)
 API_KEY = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
+def get_bank_session(hour_uz):
+    if 3 <= hour_uz < 5:
+        return "🇦🇺 SIDNEY BIRJASI (ASX / RBA banklari)"
+    elif 5 <= hour_uz < 12:
+        return "🇯🇵 TOKIO BIRJASI (TSE / Yaponiya Banki BoJ)"
+    elif 12 <= hour_uz < 13:
+        return "🇩🇪 FRANKFURT BIRJASI (FSE / Yevropa banklari)"
+    elif 13 <= hour_uz < 17:
+        return "🇬🇧 LONDON BIRJASI (LSE / Angliya Banki BoE)"
+    elif 17 <= hour_uz < 23:
+        return "🏛️ LONDON + NYU-YORK (FED va LSE yirik banklari)"
+    else:
+        return "🇺🇸 NYU-YORK BIRJASI (CME / NASDAQ / FED)"
+
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-
     models_to_try = []
     try:
         for m in client.models.list():
@@ -27,15 +41,8 @@ def ask_gemini(contents):
                     models_to_try.append(name)
     except Exception:
         pass
-
-    fallback = [
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.0-flash",
-        "gemini-2.0-flash-lite"
-    ]
+    fallback = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
     all_candidates = list(dict.fromkeys(models_to_try + fallback))
-
     last_err = "Ishlaydigan model topilmadi"
     for m in all_candidates:
         try:
@@ -113,7 +120,6 @@ def scan_single_asset(item):
         c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
         if len(c_m15) < 70 or len(c_h1) < 60:
             return None
-
         h1_closes = [c[4] for c in c_h1[:-1]]
         h1_e20 = ema_val(h1_closes[-40:], 20)
         h1_e50 = ema_val(h1_closes[-60:], 50)
@@ -127,7 +133,6 @@ def scan_single_asset(item):
         lows = [c[3] for c in closed]
         opens = [c[1] for c in closed]
         vols = [c[5] for c in closed]
-
         last_c, last_o = closes[-1], opens[-1]
         prev_c, prev_o = closes[-2], opens[-2]
 
@@ -250,19 +255,13 @@ def analyze_smart_money(item):
             title = "🟢 BANKLAR KIRDI (KUCHLI BUY)"
             tp = round(last_c + tp_dist, dec)
             sl = round(last_c - sl_dist, dec)
-            detail = (
-                f"H1+H4 tasdiqlangan! Yirik kapital {round(last_c, dec)} da BUY ochdi (Hajm: {round(vol_ratio, 1)}x) | "
-                f"TP: {tp} | SL: {sl}"
-            )
+            detail = f"H1+H4 tasdiqlangan! Yirik kapital {round(last_c, dec)} da BUY ochdi (Hajm: {round(vol_ratio, 1)}x) | TP: {tp} | SL: {sl}"
         elif sell_pct >= 76 and vol_ratio >= 1.25 and not h4_up:
             status = "ENTER_SELL"
             title = "🔴 BANKLAR KIRDI (KUCHLI SELL)"
             tp = round(last_c - tp_dist, dec)
             sl = round(last_c + sl_dist, dec)
-            detail = (
-                f"H1+H4 tasdiqlangan! Yirik kapital {round(last_c, dec)} da SELL ochdi (Hajm: {round(vol_ratio, 1)}x) | "
-                f"TP: {tp} | SL: {sl}"
-            )
+            detail = f"H1+H4 tasdiqlangan! Yirik kapital {round(last_c, dec)} da SELL ochdi (Hajm: {round(vol_ratio, 1)}x) | TP: {tp} | SL: {sl}"
         elif (prev_vol_ratio >= 1.35 and vol_ratio < 0.8) or (44 <= buy_pct <= 56):
             status = "EXITED"
             title = "⚪ POZITSIYADAN CHIQDI (FOYDA OLINDI)"
@@ -281,7 +280,199 @@ def analyze_smart_money(item):
             "detail": detail,
             "buy_pct": buy_pct,
             "sell_pct": sell_pct,
-            "price": round(last_c, dec)
+            "price": round(last_c, dec),
+            "vol_ratio": round(vol_ratio, 1),
+            "h4_up": h4_up
+        }
+    except Exception:
+        return None
+
+def analyze_combo_asset(item):
+    try:
+        scan = scan_single_asset(item)
+        smart = analyze_smart_money(item)
+        c_h1 = fetch_tf_candles("1h", "5d", None, item["yf"])
+        c_m5 = fetch_tf_candles("5m", "1d", None, item["yf"])
+        if not scan or not smart or len(c_h1) < 5 or len(c_m5) < 2:
+            return None
+
+        last_ts = int(c_h1[-2][0])
+        uz_tz = timezone(timedelta(hours=5))
+        entry_dt = datetime.fromtimestamp(last_ts, tz=uz_tz)
+        entry_time_str = entry_dt.strftime("%H:%M")
+        session_name = get_bank_session(entry_dt.hour)
+
+        now_uz = datetime.now(uz_tz)
+        mins_ago = max(0, int((now_uz - entry_dt).total_seconds() // 60))
+
+        entry_price = float(c_h1[-2][4])
+        now_price = float(c_m5[-1][4])
+        pip_size = item["pip"]
+        dec = item["dec"]
+
+        dir_final = "WAIT"
+        level_pct = 50
+        badge_txt = "⏳ KUTISH"
+
+        if smart["status"] == "ENTER_BUY" and scan["signal"] == "BUY":
+            dir_final = "BUY"
+            level_pct = min(99, int((scan["accuracy"] + smart["buy_pct"]) / 2) + 8)
+            badge_txt = f"🔥 ULTRA SNAYPER BUY ({level_pct}%)"
+        elif smart["status"] == "ENTER_SELL" and scan["signal"] == "SELL":
+            dir_final = "SELL"
+            level_pct = min(99, int((scan["accuracy"] + smart["sell_pct"]) / 2) + 8)
+            badge_txt = f"🔥 ULTRA SNAYPER SELL ({level_pct}%)"
+        elif smart["status"] == "ENTER_BUY":
+            dir_final = "BUY"
+            level_pct = smart["buy_pct"]
+            badge_txt = f"🟢 BANKLAR KIRDI BUY ({level_pct}%)"
+        elif smart["status"] == "ENTER_SELL":
+            dir_final = "SELL"
+            level_pct = smart["sell_pct"]
+            badge_txt = f"🔴 BANKLAR KIRDI SELL ({level_pct}%)"
+        elif scan["signal"] in ("BUY", "SELL"):
+            dir_final = scan["signal"]
+            level_pct = scan["accuracy"]
+            badge_txt = f"⚡ SKANER {dir_final} ({level_pct}%)"
+        else:
+            level_pct = max(smart["buy_pct"], smart["sell_pct"])
+            badge_txt = f"⏳ KUZATUV ({level_pct}%)"
+
+        total_tp_pips = scan["tp_pips"]
+        if dir_final == "BUY":
+            moved_pips = int((now_price - entry_price) / pip_size)
+            tp_price = round(entry_price + total_tp_pips * pip_size, dec)
+            sl_price = round(entry_price - scan["sl_pips"] * pip_size, dec)
+        elif dir_final == "SELL":
+            moved_pips = int((entry_price - now_price) / pip_size)
+            tp_price = round(entry_price - total_tp_pips * pip_size, dec)
+            sl_price = round(entry_price + scan["sl_pips"] * pip_size, dec)
+        else:
+            moved_pips = 0
+            tp_price = scan["tp"]
+            sl_price = scan["sl"]
+
+        rem_pips = total_tp_pips - moved_pips
+
+        if dir_final == "WAIT":
+            advice_type = "WAIT"
+            advice_text = "⏳ Hali aniq kirish soati kelmadi. Kuting, hozir kirsangiz minusga tushishingiz mumkin."
+        elif moved_pips < -int(scan["sl_pips"] * 0.7):
+            advice_type = "LATE"
+            advice_text = f"⛔ XAVFLI! {entry_time_str} dan keyin narx teskari ketdi ({moved_pips} pips). Hozir kirsangiz MINUSGA kirasiz!"
+        elif moved_pips >= int(total_tp_pips * 0.85) or mins_ago > 120:
+            advice_type = "LATE"
+            advice_text = f"⛔ KECHIKDINGIZ! {entry_time_str} dan beri +{moved_pips} pips yurib bo'ldi. Bu soatdan keyin kirsangiz MINUSGA kirasiz!"
+        elif moved_pips >= int(total_tp_pips * 0.45):
+            advice_type = "WARN"
+            advice_text = f"⚠️ YARMI O'TDI (+{moved_pips} pips yurdi): Hozir kirsangiz yana +{rem_pips} pips olishingiz mumkin, lekin ehtiyot bo'ling."
+        else:
+            advice_type = "GOOD"
+            extra = " (narx hozir yanada qulayroq!)" if moved_pips < 0 else ""
+            advice_text = f"✅ HOZIR KIRSANGIZ BO'LADI! {entry_time_str} da boshlangan, yana +{rem_pips} pips olishingiz mumkin{extra}."
+
+        return {
+            "name": item["xm"],
+            "dir": dir_final,
+            "level": level_pct,
+            "badge": badge_txt,
+            "session": session_name,
+            "entry_time": f"{entry_time_str} ({mins_ago} daqiqa oldin)",
+            "entry_price": round(entry_price, dec),
+            "price": round(now_price, dec),
+            "tp": tp_price,
+            "sl": sl_price,
+            "tp_pips": total_tp_pips,
+            "sl_pips": scan["sl_pips"],
+            "pip_usd": item["pip_usd"],
+            "advice_type": advice_type,
+            "advice_text": advice_text
+        }
+    except Exception:
+        return None
+def analyze_banks_whales(item):
+    try:
+        c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
+        c_m5 = fetch_tf_candles("5m", "1d", None, item["yf"])
+        if len(c_h1) < 80 or len(c_m5) < 2:
+            return None
+
+        closed = c_h1[:-1]
+        closes = [c[4] for c in closed]
+        opens = [c[1] for c in closed]
+        highs = [c[2] for c in closed]
+        lows = [c[3] for c in closed]
+        vols = [c[5] for c in closed]
+
+        last_ts = int(closed[-1][0])
+        uz_tz = timezone(timedelta(hours=5))
+        entry_dt = datetime.fromtimestamp(last_ts, tz=uz_tz)
+        entry_time_str = entry_dt.strftime("%H:%M")
+        session_name = get_bank_session(entry_dt.hour)
+        mins_ago = max(0, int((datetime.now(uz_tz) - entry_dt).total_seconds() // 60))
+
+        avg_vol = sum(vols[-21:-1]) / 20.0
+        vol_ratio = (vols[-1] / avg_vol) if avg_vol > 0 else 1.0
+
+        last_c, last_o, last_h, last_l = closes[-1], opens[-1], highs[-1], lows[-1]
+        now_price = float(c_m5[-1][4])
+        e20 = ema_val(closes[-40:], 20)
+        e50 = ema_val(closes[-60:], 50)
+        atr = sum(highs[i] - lows[i] for i in range(-14, 0)) / 14.0
+
+        body = abs(last_c - last_o)
+        upper_wick = last_h - max(last_c, last_o)
+        lower_wick = min(last_c, last_o) - last_l
+
+        dec = item["dec"]
+        pip_size = item["pip"]
+        tp_pips = max(20, int((atr * 2.5) / pip_size))
+        sl_pips = max(12, int((atr * 1.2) / pip_size))
+
+        signal = "WAIT"
+        bank_type = "Yirik kapital kutilmoqda"
+        if vol_ratio >= 1.45 and (last_c > e20 > e50) and (last_c > last_o or lower_wick > body * 1.3):
+            signal = "BUY"
+            bank_type = "🟢 BANK VA KITLAR ORDERI (BUY)"
+            tp = round(last_c + tp_pips * pip_size, dec)
+            sl = round(last_c - sl_pips * pip_size, dec)
+            moved = int((now_price - last_c) / pip_size)
+        elif vol_ratio >= 1.45 and (last_c < e20 < e50) and (last_c < last_o or upper_wick > body * 1.3):
+            signal = "SELL"
+            bank_type = "🔴 BANK VA KITLAR ORDERI (SELL)"
+            tp = round(last_c - tp_pips * pip_size, dec)
+            sl = round(last_c + sl_pips * pip_size, dec)
+            moved = int((last_c - now_price) / pip_size)
+        else:
+            tp = round(now_price, dec)
+            sl = round(now_price, dec)
+            moved = 0
+
+        rem = tp_pips - moved
+        if signal == "WAIT":
+            status_msg = f"Hajm: {round(vol_ratio, 1)}x (Bank kirishi uchun min 1.5x kerak)"
+        elif moved >= int(tp_pips * 0.8) or mins_ago > 90:
+            status_msg = f"⛔ KECHIKDINGIZ! {entry_time_str} dan beri +{moved} pips yurdi. Hozir kirsangiz minusga kirasiz!"
+        elif moved < -int(sl_pips * 0.6):
+            status_msg = f"⛔ XAVFLI! Narx bank darajasidan teskari ketdi ({moved} pips)."
+        else:
+            status_msg = f"✅ HOZIR KIRSANGIZ BO'LADI! {entry_time_str} da kirilgan, yana +{rem} pips olish mumkin."
+
+        return {
+            "name": item["xm"],
+            "signal": signal,
+            "bank_type": bank_type,
+            "session": session_name,
+            "entry_time": f"{entry_time_str} ({mins_ago} daqiqa oldin)",
+            "vol_ratio": round(vol_ratio, 1),
+            "entry_price": round(last_c, dec),
+            "price": round(now_price, dec),
+            "tp": tp,
+            "sl": sl,
+            "tp_pips": tp_pips,
+            "sl_pips": sl_pips,
+            "pip_usd": item["pip_usd"],
+            "status_msg": status_msg
         }
     except Exception:
         return None
@@ -292,7 +483,7 @@ def index():
 
 @app.route('/speak')
 def speak():
-    text = request.args.get("text", "Signal tayyor")
+    text = request.args.get("text", "Сигнал готов")
     try:
         tts = gTTS(text=text, lang='ru')
         fp = io.BytesIO()
@@ -356,6 +547,22 @@ def smart_money_route():
     order = {"ENTER_BUY": 0, "ENTER_SELL": 0, "EXITED": 1, "HOLDING": 2}
     valid.sort(key=lambda x: (order.get(x["status"], 3), -max(x["buy_pct"], x["sell_pct"])))
     return jsonify({"traders": valid})
+
+@app.route('/combo')
+def combo_route():
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        results = list(ex.map(analyze_combo_asset, XM_ASSETS))
+    valid = [r for r in results if r is not None]
+    valid.sort(key=lambda x: (0 if x["dir"] != "WAIT" else 1, -x["level"]))
+    return jsonify({"combos": valid})
+
+@app.route('/banks')
+def banks_route():
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        results = list(ex.map(analyze_banks_whales, XM_ASSETS))
+    valid = [r for r in results if r is not None]
+    valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["vol_ratio"]))
+    return jsonify({"banks": valid})
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
