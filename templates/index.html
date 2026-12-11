@@ -58,13 +58,13 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
 <body>
 
 <div class="header">
-  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO (ANIQ SNAYPER)</b>
+  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO (SNAYPER V2)</b>
   <button id="soundBtn" class="sound-btn" onclick="toggleSound()">🔇 OVOZNI YOQISH</button>
 </div>
 
 <div class="top-bar">
   <div class="top-card"><small>XM GOLD# NARX</small><b id="live-price" style="font-size:15px;">Yuklanmoqda...</b></div>
-  <div class="top-card"><small>ASOSIY TREND (H1)</small><span id="score-badge" class="wait" style="font-size:13px;">KUTILMOQDA</span></div>
+  <div class="top-card"><small>TREND (H1 + H4)</small><span id="score-badge" class="wait" style="font-size:12px;">KUTILMOQDA</span></div>
   <div class="top-card"><small>SESSIYA (UZB)</small><b id="session-name" style="color:#f0b90b;font-size:12px;">--</b></div>
 </div>
 
@@ -72,25 +72,25 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <button id="btn-150" class="pips-btn" onclick="selectPips(150)">
     <div class="pips-top"><span class="pips-title">150 PIPS</span><span class="pips-tf">M5</span></div>
     <div id="sig-150" class="pips-status wait">KUTILMOQDA...</div>
-    <div id="prog-150" class="pips-progress">Aniq signal tekshirilmoqda</div>
+    <div id="prog-150" class="pips-progress">Snayper filtr tekshirilmoqda</div>
     <div class="pips-timer">Shamcha: <span id="timer-150">00:05:00</span></div>
   </button>
   <button id="btn-250" class="pips-btn selected" onclick="selectPips(250)">
     <div class="pips-top"><span class="pips-title">250 PIPS</span><span class="pips-tf">M15</span></div>
     <div id="sig-250" class="pips-status wait">KUTILMOQDA...</div>
-    <div id="prog-250" class="pips-progress">Aniq signal tekshirilmoqda</div>
+    <div id="prog-250" class="pips-progress">Snayper filtr tekshirilmoqda</div>
     <div class="pips-timer">Shamcha: <span id="timer-250">00:15:00</span></div>
   </button>
   <button id="btn-500" class="pips-btn" onclick="selectPips(500)">
     <div class="pips-top"><span class="pips-title">500 PIPS</span><span class="pips-tf">H1</span></div>
     <div id="sig-500" class="pips-status wait">KUTILMOQDA...</div>
-    <div id="prog-500" class="pips-progress">Aniq signal tekshirilmoqda</div>
+    <div id="prog-500" class="pips-progress">Snayper filtr tekshirilmoqda</div>
     <div class="pips-timer">Shamcha: <span id="timer-500">01:00:00</span></div>
   </button>
   <button id="btn-700" class="pips-btn" onclick="selectPips(700)">
     <div class="pips-top"><span class="pips-title">700 PIPS</span><span class="pips-tf">H4</span></div>
     <div id="sig-700" class="pips-status wait">KUTILMOQDA...</div>
-    <div id="prog-700" class="pips-progress">Aniq signal tekshirilmoqda</div>
+    <div id="prog-700" class="pips-progress">Snayper filtr tekshirilmoqda</div>
     <div class="pips-timer">Shamcha: <span id="timer-700">04:00:00</span></div>
   </button>
 </div>
@@ -196,7 +196,6 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
     <div id="resultBox"></div>
   </div>
 </div>
-
 <script>
 const tvScript=document.createElement('script');
 tvScript.src=atob("aHR0cHM6Ly9zMy50cmFkaW5ndmlldy5jb20vdHYuanM=");
@@ -204,18 +203,12 @@ tvScript.onload=()=>{new TradingView.widget({"autosize":true,"symbol":"OANDA:XAU
 document.head.appendChild(tvScript);
 
 let soundOn=false,currentAudio=null;
-function uzbekPhonetic(t){
-return t.replace(/150/g,"bir yuz ellik").replace(/250/g,"ikki yuz ellik")
-.replace(/500/g,"besh yuz").replace(/700/g,"yetti yuz")
-.replace(/BUY/g,"Bay, sotib olish").replace(/SELL/g,"Sel, sotish")
-.replace(/o'/g,"o").replace(/g'/g,"g").replace(/sh/g,"ş").replace(/ch/g,"ç");
-}
 function speakText(msg){
 fetch('/tg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:msg})}).catch(()=>{});
 if(!soundOn)return;
 try{
 if(currentAudio){currentAudio.pause();}
-currentAudio=new Audio("/speak?text="+encodeURIComponent(uzbekPhonetic(msg)));
+currentAudio=new Audio("/speak?text="+encodeURIComponent(msg));
 currentAudio.play().catch(()=>{});
 }catch(e){}
 }
@@ -291,25 +284,36 @@ function calcRSI(d,p=14){let g=0,l=0;for(let i=d.length-p;i<d.length;i++){const 
 function setInd(id,sig){const e=document.getElementById(id);e.innerText=sig;e.style.color=sig==="BUY"?"#0ecb81":(sig==="SELL"?"#f6465d":"#f0b90b");}
 
 function analyzeCandles(c,updateUI){
-if(!c||c.length<40)return{buy:0,sell:0,rsi:50,candleDir:"NEUTRAL",strongImpuls:false,notOverheated:false};
+if(!c||c.length<50)return{buy:0,sell:0,rsi:50,candleDir:"NEUTRAL",strongImpuls:false,safeBuyZone:false,safeSellZone:false,aboveE200:false,belowE200:false};
 const closed=c.slice(0,-1);
 const opens=closed.map(x=>parseFloat(x[1])),closes=closed.map(x=>parseFloat(x[4])),highs=closed.map(x=>parseFloat(x[2])),lows=closed.map(x=>parseFloat(x[3])),vols=closed.map(x=>parseFloat(x[5]));
-const lastC=closes.at(-1),lastO=opens.at(-1);
+const lastC=closes.at(-1),lastO=opens.at(-1),prevC=closes.at(-2),prevO=opens.at(-2);
 let buy=0,sell=0;
 const vote=(b,s,id)=>{if(b){buy++;if(updateUI)setInd(id,"BUY");}else if(s){sell++;if(updateUI)setInd(id,"SELL");}else if(updateUI)setInd(id,"NEUTRAL");};
 const e9=calcEMA(closes.slice(-30),9),e20=calcEMA(closes.slice(-60),20),e50=calcEMA(closes.slice(-120),50),e100=calcEMA(closes.slice(-200),100),e200=calcEMA(closes,200),s50=calcSMA(closes,50),s20=calcSMA(closes,20);
 vote(lastC>e9,lastC<e9,'i1');vote(lastC>e20,lastC<e20,'i2');vote(lastC>e50,lastC<e50,'i3');vote(lastC>e100,lastC<e100,'i4');vote(lastC>e200,lastC<e200,'i5');vote(lastC>s50,lastC<s50,'i6');
-const rsi=calcRSI(closes,14);vote(rsi>52&&rsi<72,rsi<48&&rsi>28,'i7');
+const rsi=calcRSI(closes,14);vote(rsi>53&&rsi<66,rsi<47&&rsi>34,'i7');
 const macd=calcEMA(closes.slice(-40),12)-calcEMA(closes.slice(-60),26);vote(macd>0,macd<0,'i8');
-const h14=Math.max(...highs.slice(-14)),l14=Math.min(...lows.slice(-14)),st=((lastC-l14)/(h14-l14))*100;vote(st>52&&st<80,st<48&&st>20,'i9');
-const cci=(lastC-s20)/(0.015*Math.abs(h14-l14)/14);vote(cci>25,cci<-25,'i10');
-const wr=((h14-lastC)/(h14-l14))*-100;vote(wr>-48&&wr<-20,wr<-52&&wr>-80,'i11');
+const h14=Math.max(...highs.slice(-14)),l14=Math.min(...lows.slice(-14)),st=((lastC-l14)/(h14-l14))*100;vote(st>52&&st<76,st<48&&st>24,'i9');
+const cci=(lastC-s20)/(0.015*Math.abs(h14-l14)/14);vote(cci>30,cci<-30,'i10');
+const wr=((h14-lastC)/(h14-l14))*-100;vote(wr>-48&&wr<-24,wr<-52&&wr>-76,'i11');
 vote(lastC>s20,lastC<s20,'i12');
 const midD=(Math.max(...highs.slice(-20))+Math.min(...lows.slice(-20)))/2;vote(lastC>midD,lastC<midD,'i13');
 vote(e20>s20,e20<s20,'i14');
-const strongImpuls=Math.abs(e20-e50)>0.8;vote(strongImpuls&&e20>e50,strongImpuls&&e20<e50,'i15');
-const avgV=calcSMA(vols,20);const volOk=vols.at(-1)>=avgV*0.8;vote(volOk&&lastC>e9,volOk&&lastC<e9,'i16');
-return{buy,sell,rsi:Math.round(rsi),candleDir:lastC>lastO?"BUY":(lastC<lastO?"SELL":"NEUTRAL"),strongImpuls,notOverheated:(rsi>28&&rsi<72)};
+const strongImpuls=Math.abs(e20-e50)>1.8;vote(strongImpuls&&e20>e50,strongImpuls&&e20<e50,'i15');
+const avgV=calcSMA(vols,20);const volOk=vols.at(-1)>=avgV*0.95;vote(volOk&&lastC>e9,volOk&&lastC<e9,'i16');
+
+const twoCandlesBuy=(lastC>lastO)&&(prevC>prevO);
+const twoCandlesSell=(lastC<lastO)&&(prevC<prevO);
+const candleDir=twoCandlesBuy?"BUY":(twoCandlesSell?"SELL":"NEUTRAL");
+
+return{
+buy,sell,rsi:Math.round(rsi),candleDir,strongImpuls,
+safeBuyZone:(rsi>53&&rsi<66),
+safeSellZone:(rsi>34&&rsi<47),
+aboveE200:(lastC>e200&&e50>e200),
+belowE200:(lastC<e200&&e50<e200)
+};
 }
 
 function processPipsTracker(pips,tfRes,mainTrend){
@@ -323,10 +327,10 @@ btn.className="pips-btn done-tp";sig.className="pips-status wait";
 sig.innerText=`✅ YETDI: +${pips} PIPS!`;prog.innerText=`Entry: ${tr.entry.toFixed(2)} -> TP: ${tr.tp.toFixed(2)} (+${mv} pips)`;
 speakText(`Tabriklayman! ${pips} pips ${tr.dir} maqsadiga yetdi!`);
 setTimeout(()=>{activeTrades[pips]=null;saveTrades();},60000);return;
-}else if(mv<=-Math.round(pips*0.5)){
+}else if(mv<=-Math.round(pips*0.55)){
 tr.status="SL";saveTrades();addHistoryRecord(pips,tr,"SL",currentPrice,mv);
 btn.className="pips-btn";sig.className="pips-status sell";
-sig.innerText=`❌ STOP LOSS (${mv} pips)`;prog.innerText=`Yangi aniq signal kutilmoqda...`;
+sig.innerText=`❌ STOP LOSS (${mv} pips)`;prog.innerText=`Yangi snayper signal kutilmoqda...`;
 setTimeout(()=>{activeTrades[pips]=null;saveTrades();},30000);return;
 }else{
 btn.className=(tr.dir==="BUY"?"pips-btn active-buy":"pips-btn active-sell")+(selectedPips===pips?" selected":"");
@@ -336,26 +340,32 @@ prog.innerText=`Ketmoqda: ${mv>=0?"+":""}${mv} / +${pips} pips`;return;
 }
 }
 btn.className="pips-btn"+(selectedPips===pips?" selected":"");
-if(tfRes.buy>=13&&mainTrend==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&tfRes.notOverheated){
-const dm=pips/10,sm=dm*0.5;
+
+const canBuy=tfRes.buy>=14&&mainTrend==="BUY"&&tfRes.candleDir==="BUY"&&tfRes.strongImpuls&&tfRes.safeBuyZone&&tfRes.aboveE200;
+const canSell=tfRes.sell>=14&&mainTrend==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&tfRes.safeSellZone&&tfRes.belowE200;
+
+if(canBuy){
+const dm=pips/10,sm=dm*0.55;
 activeTrades[pips]={dir:"BUY",entry:currentPrice,tp:currentPrice+dm,sl:currentPrice-sm,score:tfRes.buy,status:"ACTIVE"};
 saveTrades();btn.classList.add('active-buy');sig.className="pips-status buy";
 sig.innerText=`BUY ↑ (${tfRes.buy}/16) BOSHLANDI`;prog.innerText=`Kirish: ${currentPrice.toFixed(2)} -> Maqsad: +${pips} pips`;
-speakText(`Diqqat! Aniq ${pips} pips BUY signali keldi!`);
-}else if(tfRes.sell>=13&&mainTrend==="SELL"&&tfRes.candleDir==="SELL"&&tfRes.strongImpuls&&tfRes.notOverheated){
-const dm=pips/10,sm=dm*0.5;
+speakText(`Diqqat! Snayper ${pips} pips BUY signali keldi!`);
+}else if(canSell){
+const dm=pips/10,sm=dm*0.55;
 activeTrades[pips]={dir:"SELL",entry:currentPrice,tp:currentPrice-dm,sl:currentPrice+sm,score:tfRes.sell,status:"ACTIVE"};
 saveTrades();btn.classList.add('active-sell');sig.className="pips-status sell";
 sig.innerText=`SELL ↓ (${tfRes.sell}/16) BOSHLANDI`;prog.innerText=`Kirish: ${currentPrice.toFixed(2)} -> Maqsad: +${pips} pips`;
-speakText(`Diqqat! Aniq ${pips} pips SELL signali keldi!`);
+speakText(`Diqqat! Snayper ${pips} pips SELL signali keldi!`);
 }else{
 const maxS=mainTrend==="BUY"?tfRes.buy:(mainTrend==="SELL"?tfRes.sell:Math.max(tfRes.buy,tfRes.sell));
 sig.className="pips-status wait";sig.innerText=`KUTISH (${maxS}/16 tasdiq)`;
-let reason=`H1 trend (${mainTrend}) kutilmoqda`;
-if(maxS>=13){
-if(!tfRes.notOverheated)reason=`RSI (${tfRes.rsi}) qizib ketgan`;
-else if(tfRes.candleDir!==mainTrend)reason=`Shamcha tasdiqlanmadi (${tfRes.candleDir})`;
-else if(!tfRes.strongImpuls)reason=`Bozor impulsi kuchsiz`;
+let reason=`H1+H4 trend (${mainTrend}) kutilmoqda`;
+if(mainTrend!=="NEYTRAL"&&maxS>=12){
+if(mainTrend==="BUY"&&!tfRes.aboveE200)reason=`EMA 200 dan pastda (BUY bloklangan)`;
+else if(mainTrend==="SELL"&&!tfRes.belowE200)reason=`EMA 200 dan yuqorida (SELL bloklangan)`;
+else if((mainTrend==="BUY"&&!tfRes.safeBuyZone)||(mainTrend==="SELL"&&!tfRes.safeSellZone))reason=`RSI (${tfRes.rsi}) kirish zonasida emas`;
+else if(tfRes.candleDir!==mainTrend)reason=`2 ta ketma-ket shamcha kutilmoqda`;
+else if(!tfRes.strongImpuls)reason=`Bozor impulsi kuchsiz (Flet)`;
 }
 prog.innerText=reason;
 }
@@ -368,11 +378,18 @@ if(!data.price)return;
 currentPrice=parseFloat(data.price);
 document.getElementById('live-price').innerText=currentPrice.toFixed(2)+" $";
 const rM5=analyzeCandles(data.m5,false),rM15=analyzeCandles(data.m15,true),rH1=analyzeCandles(data.h1,false),rH4=analyzeCandles(data.h4,false);
-const mainTrend=rH1.buy>=10?"BUY":(rH1.sell>=10?"SELL":"NEYTRAL");
+
+const h1Buy=rH1.buy>=11&&rH1.aboveE200;
+const h4Buy=rH4.buy>=10;
+const h1Sell=rH1.sell>=11&&rH1.belowE200;
+const h4Sell=rH4.sell>=10;
+
+const mainTrend=(h1Buy&&h4Buy)?"BUY":((h1Sell&&h4Sell)?"SELL":"NEYTRAL");
 const sc=document.getElementById('score-badge');
 if(mainTrend==="BUY"){sc.innerText=`BUY ↑ (${rH1.buy}/16)`;sc.className="buy";}
 else if(mainTrend==="SELL"){sc.innerText=`SELL ↓ (${rH1.sell}/16)`;sc.className="sell";}
 else{sc.innerText=`NEYTRAL`;sc.className="wait";}
+
 processPipsTracker(150,rM5,mainTrend);processPipsTracker(250,rM15,mainTrend);processPipsTracker(500,rH1,mainTrend);processPipsTracker(700,rH4,mainTrend);
 selectPips(selectedPips);
 let lines=[];
@@ -382,9 +399,9 @@ const t=activeTrades[p];
 if(t&&t.status==="ACTIVE"){
 const mv=t.dir==="BUY"?Math.round((currentPrice-t.entry)*10):Math.round((t.entry-currentPrice)*10);
 lines.push(`• ${p} PIPS: ${t.dir} FAOL | Kirish: ${t.entry.toFixed(2)} | Yurdi: ${mv>=0?'+':''}${mv}/${p} pips | TP: ${t.tp.toFixed(2)} | SL: ${t.sl.toFixed(2)}`);
-}else lines.push(`• ${p} PIPS: Kutilmoqda (H1=${mainTrend}, min 13/16 tasdiq)`);
+}else lines.push(`• ${p} PIPS: Kutilmoqda (H1+H4=${mainTrend}, min 14/16 tasdiq)`);
 });
-document.getElementById('written-analysis').innerText=`XM GOLD# NARX: ${currentPrice.toFixed(2)} $\nASOSIY TREND (H1): ${mainTrend}\n\nKUZATUV HOLATI:\n${lines.join("\n")}`;
+document.getElementById('written-analysis').innerText=`XM GOLD# NARX: ${currentPrice.toFixed(2)} $\nASOSIY TREND (H1+H4): ${mainTrend}\n\nKUZATUV HOLATI:\n${lines.join("\n")}`;
 }catch(e){}
 }
 
@@ -396,9 +413,9 @@ if(!currentPrice)return;
 const t=activeTrades[p],det=document.getElementById('pips-detail');
 if(t&&t.status==="ACTIVE"){
 const mv=t.dir==="BUY"?Math.round((currentPrice-t.entry)*10):Math.round((t.entry-currentPrice)*10);
-det.innerHTML=`<b style="color:#0ecb81;">🔥 FAOL KUZATUV: ${p} PIPS (${t.dir}) — YURDI: ${mv>=0?'+':''}${mv} / +${p} PIPS</b><br>• <b>KIRISH (Entry):</b> ${t.entry.toFixed(2)} $ (Hozir: ${currentPrice.toFixed(2)} $)<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${t.tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(p*0.5)} pips):</b> <span class="sell">${t.sl.toFixed(2)} $</span><br><button class="btn-reset" onclick="resetTrade(${p})">Signalni qo'lda yopish</button>`;
+det.innerHTML=`<b style="color:#0ecb81;">🔥 FAOL KUZATUV: ${p} PIPS (${t.dir}) — YURDI: ${mv>=0?'+':''}${mv} / +${p} PIPS</b><br>• <b>KIRISH (Entry):</b> ${t.entry.toFixed(2)} $ (Hozir: ${currentPrice.toFixed(2)} $)<br>• <b>TAKE PROFIT (+${p} pips):</b> <span class="buy">${t.tp.toFixed(2)} $</span><br>• <b>STOP LOSS (-${Math.round(p*0.55)} pips):</b> <span class="sell">${t.sl.toFixed(2)} $</span><br><button class="btn-reset" onclick="resetTrade(${p})">Signalni qo'lda yopish</button>`;
 }else{
-det.innerHTML=`<b style="color:#f0b90b;">⏳ ${p} PIPS — ANIQ SNAYPER SIGNALI KUTILMOQDA</b><br>• Hozirgi narx: <b>${currentPrice.toFixed(2)} $</b><br>• Katta trend (H1), <b>13/16 indikator</b>, impuls va shamcha rangi birlashganda signal yonadi.`;
+det.innerHTML=`<b style="color:#f0b90b;">⏳ ${p} PIPS — ANIQ SNAYPER SIGNALI KUTILMOQDA</b><br>• Hozirgi narx: <b>${currentPrice.toFixed(2)} $</b><br>• Katta trend (<b>H1 + H4</b>), <b>EMA 200</b>, <b>14/16 indikator</b> va 2 ta ketma-ket shamcha birlashganda signal yonadi.`;
 }
 }
 
