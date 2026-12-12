@@ -193,8 +193,13 @@ def evaluate_asset_strict(item):
         h1_buy = (h1_closes[-1] > h1_e20 > h1_e50) and (51 < h1_rsi < 70)
         h1_sell = (h1_closes[-1] < h1_e20 < h1_e50) and (30 < h1_rsi < 49)
 
-        avg_vol = sum(h1_vols[-21:-1]) / 20.0
-        vol_ratio = (h1_vols[-1] / avg_vol) if avg_vol > 0 else 1.0
+        real_vols = [v for v in h1_vols[-25:] if v > 100]
+        if len(real_vols) >= 5:
+            last_real_vol = real_vols[-1]
+            avg_vol = sum(real_vols[:-1]) / len(real_vols[:-1])
+            vol_ratio = (last_real_vol / avg_vol) if avg_vol > 0 else 1.2
+        else:
+            vol_ratio = 1.2
 
         m15_closed = c_m15[:-1]
         closes = [c[4] for c in m15_closed]
@@ -241,7 +246,7 @@ def evaluate_asset_strict(item):
         strong_h1_candle = (h1_body / h1_range) >= 0.45
 
         bank_buy = (
-            vol_ratio >= 1.8
+            vol_ratio >= 1.6
             and strong_h1_candle
             and live_m5_up
             and live_m15_up
@@ -252,7 +257,7 @@ def evaluate_asset_strict(item):
             and buy_pts >= 5
         )
         bank_sell = (
-            vol_ratio >= 1.8
+            vol_ratio >= 1.6
             and strong_h1_candle
             and live_m5_dn
             and live_m15_dn
