@@ -362,18 +362,23 @@ def analyze():
     try:
         file = request.files['image']
         image = Image.open(io.BytesIO(file.read())).convert("RGB")
-        image.thumbnail((800, 800))
+        image.thumbnail((1024, 1024))
     except Exception as e:
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
     prompt = (
-        "Sen XM treyderlari uchun professional snayper tahlilchisan. Yuklangan grafik skrinshotini tahlil qil. "
-        "Ortiqcha jadvallarsiz, sof O'zbek tilida faqat aniq xulosa ber:\n"
-        "AKTIV VA TAYMFREYM:\n"
-        "ANIQ SIGNAL (BUY / SELL / KUTISH):\n"
+        "Sen XM (XM Trading) platformasida ishlovchi o'ta ehtiyotkor va aniq snayper treyderisan. "
+        "DIQQAT — XM ILOVASI QOIDASI: XM grafigida tepada yoki pastda ko'ringan '1H' yoki '1D' tugmasi shamcha taymfreymi EMAS, balki ekranga sig'dirilgan umumiy ko'rish oralig'idir! "
+        "Haqiqiy shamcha taymfreymni (M1, M5, M15 yoki M30) FAQAT grafik eng pastidagi soatlar orasidagi shamchalar sonini sanab aniqla! "
+        "Shuningdek, pastdagi qizil (SOTISH/Bid) va yashil (XARID/Ask) tugmalardagi narx farqidan (SPRED) ham hisobga ol. "
+        "MUHIM QOIDA: Agar narx tepada ham, pastda ham soyalar (wick) qoldirib koridorda (fletda) yurgan bo'lsa yoki kuchli trend tasdiqlanmagan bo'lsa, TAXMIN QILMA va qat'iyan 'KUTISH' deb yoz! Faqat aniq impuls va daraja buzilganda BUY yoki SELL ber.\n\n"
+        "Javobni ortiqcha jadvallarsiz, sof O'zbek tilida ber:\n"
+        "AKTIV VA HAQIQIY TAYMFREYM: [Pastdagi soatlardan aniqlangan M1 / M5 / M15 / M30]\n"
+        "XM SPRED VA NARX HOLATI: [Bid/Ask farqi va bozor kuchi]\n"
+        "ANIQ SIGNAL: [BUY ↑ / SELL ↓ / KUTISH]\n"
         "KIRISH NARXI (Entry):\n"
         "STOP LOSS (SL):\n"
         "TAKE PROFIT (TP):\n"
-        "KUTILAYOTGAN VAQT VA TAVSIYA:"
+        "DAVOMIYLIGI VA ANIQ SABAB:"
     )
     payload = (prompt, image)
     text, err = ask_gemini(payload)
