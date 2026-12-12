@@ -430,20 +430,23 @@ def analyze():
         image.thumbnail((1024, 1024))
     except Exception as e:
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
+    uz_tz = timezone(timedelta(hours=5))
+    now_uz = datetime.now(uz_tz).strftime("%H:%M UZB")
     prompt = (
-        "Sen XM (XM Trading) platformasida ishlovchi o'ta ehtiyotkor va aniq snayper treyderisan. "
-        "DIQQAT — XM ILOVASI QOIDASI: XM grafigida tepada yoki pastda ko'ringan '1H' yoki '1D' tugmasi shamcha taymfreymi EMAS, balki ekranga sig'dirilgan umumiy ko'rish oralig'idir! "
-        "Haqiqiy shamcha taymfreymni (M1, M5, M15 yoki M30) FAQAT grafik eng pastidagi soatlar orasidagi shamchalar sonini sanab aniqla! "
-        "Shuningdek, pastdagi qizil (SOTISH/Bid) va yashil (XARID/Ask) tugmalardagi narx farqidan (SPRED) ham hisobga ol. "
-        "MUHIM QOIDA: Agar narx tepada ham, pastda ham soyalar (wick) qoldirib koridorda (fletda) yurgan bo'lsa yoki kuchli trend tasdiqlanmagan bo'lsa, TAXMIN QILMA va qat'iyan 'KUTISH' deb yoz! Faqat aniq impuls va daraja buzilganda BUY yoki SELL ber.\n\n"
-        "Javobni ortiqcha jadvallarsiz, sof O'zbek tilida ber:\n"
-        "AKTIV VA HAQIQIY TAYMFREYM: [Pastdagi soatlardan aniqlangan M1 / M5 / M15 / M30]\n"
-        "XM SPRED VA NARX HOLATI: [Bid/Ask farqi va bozor kuchi]\n"
+        f"Sen XM (XM Trading) platformasida ishlovchi professional snayper treyderisan. Hozirgi Toshkent vaqti: {now_uz}.\n"
+        "DIQQAT — XM ILOVASI QOIDASI: XM grafigidagi '1H' yoki '1D' tugmasi shamcha taymfreymi EMAS, umumiy ko'rish oralig'idir. "
+        "Haqiqiy shamcha taymfreymni (M1, M5, M15, M30) grafik eng pastidagi soatlar orasidagi shamchalar sonidan aniqla! "
+        "Pastdagi qizil (SOTISH) va yashil (XARID) tugmalardagi narx farqidan (SPRED) ham hisobga ol. "
+        "Agar narx koridorda (fletda) turgan bo'lsa 'KUTISH' deb yoz, LEKIN baribir qachon (soat nechada UZB) signal pishishini hamda tepaga (BUY) yoki pastga (SELL) yorib chiqsa necha PIPS yurishini aniq hisoblab ber!\n\n"
+        "Javobni ortiqcha jadvallarsiz, sof O'zbek tilida shu tartibda ber:\n"
+        "AKTIV VA HAQIQIY TAYMFREYM: [M1 / M5 / M15 / M30]\n"
+        "XM SPRED VA NARX HOLATI: [Bid/Ask farqi]\n"
         "ANIQ SIGNAL: [BUY ↑ / SELL ↓ / KUTISH]\n"
-        "KIRISH NARXI (Entry):\n"
-        "STOP LOSS (SL):\n"
-        "TAKE PROFIT (TP):\n"
-        "DAVOMIYLIGI VA ANIQ SABAB:"
+        "SIGNAL KELISH VAQTI (UZB SOATI): [Taxminan soat nechada daraja buzilishi va kirish soati]\n"
+        "BALANDGA (BUY) YURISH SALOHIYATI: [Qaysi narxdan yuqorida necha +PIPS yurishi va TP narxi]\n"
+        "PASTGA (SELL) YURISH SALOHIYATI: [Qaysi narxdan pastda necha +PIPS tushishi va TP narxi]\n"
+        "KIRISH / STOP LOSS / TAKE PROFIT: [Aniq narxlar]\n"
+        "QISQA IZOH:"
     )
     payload = (prompt, image)
     text, err = ask_gemini(payload)
