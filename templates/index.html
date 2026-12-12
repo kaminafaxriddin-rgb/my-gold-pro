@@ -372,7 +372,7 @@ setInterval(checkActiveTradeTimer,5000);
 
 function updateMenuIndicators(){
 const allSigs=allAssets.filter(x=>x.signal!=="WAIT");
-const bankSigs=allAssets.filter(x=>x.bank_active||(x.signal!=="WAIT"&&x.menu_type.indexOf("BANK")!==-1));
+const bankSigs=allAssets.filter(x=>x.signal!=="WAIT"&&x.menu_type.indexOf("BANK")!==-1);
 const ultraSigs=allAssets.filter(x=>x.signal!=="WAIT"&&x.accuracy>=85);
 const fastSigs=allAssets.filter(x=>x.signal!=="WAIT");
 const trdSigs=allAssets.filter(x=>x.trader_signal==="BUY"||x.trader_signal==="SELL");
@@ -395,7 +395,8 @@ document.getElementById('t-traders').classList.toggle('tab-alert',trdSigs.length
 function renderTraders(){
 const cont=document.getElementById('traders-container');
 if(!allAssets.length)return;
-cont.innerHTML=allAssets.map(a=>{
+const sorted=allAssets.slice().sort((a,b)=>(a.closed===b.closed)?0:(a.closed?1:-1));
+cont.innerHTML=sorted.map(a=>{
 const isMyTrade=myActiveTrade&&myActiveTrade.name===a.name;
 const isActive=(a.trader_signal==="BUY"||a.trader_signal==="SELL");
 const cardCls=isMyTrade?"ACTIVE-WARN":(isActive?a.trader_signal:"");
@@ -416,7 +417,6 @@ return '<div class="asset-card '+cardCls+'">'
 +'</div>'+actBtn+'</div>';
 }).join("");
 }
-
 function renderAssets(){
 const cont=document.getElementById('assets-container');
 if(!allAssets.length)return;
@@ -425,11 +425,11 @@ const rPct=parseFloat(document.getElementById('xm-risk').value)||2;
 const maxRiskUsd=(bal*rPct)/100;
 
 let filtered=allAssets.filter(a=>{
-if(currentFilter==="BANK")return a.bank_active||a.signal!=="WAIT";
+if(currentFilter==="BANK")return a.signal!=="WAIT"&&a.menu_type.indexOf("BANK")!==-1;
 if(currentFilter==="ULTRA")return a.accuracy>=85&&a.signal!=="WAIT";
 if(currentFilter==="FAST")return a.signal!=="WAIT";
 return true;
-});
+}).sort((a,b)=>(a.closed===b.closed)?0:(a.closed?1:-1));
 
 if(!filtered.length){
 cont.innerHTML='<div class="box" style="text-align:center;color:#f0b90b;font-size:13px;">⏳ Ushbu menyu boyicha hozircha 100% aniq signal yoq. Aniq kirish nuqtasi pishishi bilan katta ekranda va menyuda sekin yonib-ochadi!</div>';
