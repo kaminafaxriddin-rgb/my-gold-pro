@@ -145,6 +145,8 @@ def evaluate_asset_strict(item):
         h1_closed = c_h1[:-1]
         h1_closes = [c[4] for c in h1_closed]
         h1_opens = [c[1] for c in h1_closed]
+        h1_highs = [c[2] for c in h1_closed]
+        h1_lows = [c[3] for c in h1_closed]
         h1_vols = [c[5] for c in h1_closed]
 
         c_h4 = [h1_closed[i:i+4][-1][4] for i in range(0, len(h1_closed) - 3, 4)]
@@ -200,22 +202,42 @@ def evaluate_asset_strict(item):
         tp_pips = fast_pips
         dur_mins = item["dur"]
 
-        bank_buy = vol_ratio >= 1.45 and h1_buy and h4_up and (h1_closes[-1] > h1_opens[-1])
-        bank_sell = vol_ratio >= 1.45 and h1_sell and (not h4_up) and (h1_closes[-1] < h1_opens[-1])
+        h1_body = abs(h1_closes[-1] - h1_opens[-1])
+        h1_range = max(0.00001, h1_highs[-1] - h1_lows[-1])
+        strong_h1_candle = (h1_body / h1_range) >= 0.45
+
+        bank_buy = (
+            vol_ratio >= 1.8
+            and strong_h1_candle
+            and (h1_closes[-1] > h1_opens[-1])
+            and (h1_closes[-1] > h1_e20)
+            and (last_c > e9 > e20)
+            and (52 < rsi < 75)
+            and buy_pts >= 5
+        )
+        bank_sell = (
+            vol_ratio >= 1.8
+            and strong_h1_candle
+            and (h1_closes[-1] < h1_opens[-1])
+            and (h1_closes[-1] < h1_e20)
+            and (last_c < e9 < e20)
+            and (25 < rsi < 48)
+            and sell_pts >= 5
+        )
 
         if not closed_mkt:
-            if bank_buy and buy_pts >= 6:
+            if bank_buy:
                 signal = "BUY"
-                menu_type = "🏦 BANKLAR + ULTRA SNAYPER"
-                accuracy = min(98, 86 + buy_pts)
+                menu_type = "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)"
+                accuracy = min(98, 87 + buy_pts)
                 tp_pips = trend_pips
-                dur_mins = 60
-            elif bank_sell and sell_pts >= 6:
+                dur_mins = 45
+            elif bank_sell:
                 signal = "SELL"
-                menu_type = "🏦 BANKLAR + ULTRA SNAYPER"
-                accuracy = min(98, 86 + sell_pts)
+                menu_type = "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)"
+                accuracy = min(98, 87 + sell_pts)
                 tp_pips = trend_pips
-                dur_mins = 60
+                dur_mins = 45
             elif buy_pts >= 7 and h1_buy and h4_up:
                 signal = "BUY"
                 menu_type = "🎯 ULTRA SNAYPER"
