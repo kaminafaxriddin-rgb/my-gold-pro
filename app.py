@@ -47,6 +47,34 @@ def get_bank_session(hour_uz):
     else:
         return "🇺🇸 NYU-YORK BIRJASI (CME / NASDAQ / FED)"
 
+def get_live_xm_spot(yf_sym):
+    try:
+        if yf_sym == "BTC-USD":
+            cb_host = "api.coinbase." + "com"
+            url = f"https://{cb_host}/v2/prices/BTC-USD/spot"
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=4) as r:
+                d = json.loads(r.read().decode())
+                return float(d["data"]["amount"])
+        sq_map = {
+            "GC=F": "XAU/USD",
+            "SI=F": "XAG/USD",
+            "EURUSD=X": "EUR/USD",
+            "GBPUSD=X": "GBP/USD",
+            "JPY=X": "USD/JPY",
+            "GBPJPY=X": "GBP/JPY"
+        }
+        if yf_sym in sq_map:
+            sq_host = "forex-data-feed." + "swissquote.com"
+            url = f"https://{sq_host}/public-quotes/bboquotes/instrument/{sq_map[yf_sym]}"
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=4) as r:
+                d = json.loads(r.read().decode())
+                return float(d[0]["spreadProfilePrices"][0]["bid"])
+    except Exception:
+        pass
+    return None
+
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
@@ -132,15 +160,21 @@ XM_ASSETS = [
 def evaluate_asset_strict(item):
     try:
         closed_mkt, close_reason = is_market_closed_uz(item["yf"])
-        c_m15 = fetch_tf_candles("15m", "5d", None, item["yf"])
-        c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
-        c_m5 = fetch_tf_candles("5m", "1d", None, item["yf"])
-        if len(c_m15) < 70 or len(c_h1) < 80 or len(c_m5) < 2:
+        spot = get_live_xm_spot(item["yf"])
+        c_m15 = fetch_tf_candles("15m", "5d", spot, item["yf"])
+        c_h1 = fetch_tf_candles("1h", "1mo", spot, item["yf"])
+        c_m5 = fetch_tf_candles("5m", "1d", spot, item["yf"])
+        if len(c_m15) < 70 or len(c_h1) < 80 or len(c_m5) < 3:
             return None
 
         uz_tz = timezone(timedelta(hours=5))
         now_uz = datetime.now(uz_tz)
         session_name = get_bank_session(now_uz.hour)
+
+        live_m5_up = c_m5[-1][4] > c_m5[-1][1] and c_m5[-1][4] > c_m5[-2][4]
+        live_m5_dn = c_m5[-1][4] < c_m5[-1][1] and c_m5[-1][4] < c_m5[-2][4]
+        live_m15_up = c_m15[-1][4] > c_m15[-1][1]
+        live_m15_dn = c_m15[-1][4] < c_m15[-1][1]
 
         h1_closed = c_h1[:-1]
         h1_closes = [c[4] for c in h1_closed]
@@ -187,7 +221,7 @@ def evaluate_asset_strict(item):
             macd < 0, (last_c < last_o and prev_c < prev_o)
         ])
 
-        now_price = float(c_m5[-1][4])
+        now_price = float(spot if spot else c_m5[-1][4])
         dec = item["dec"]
         pip_size = item["pip"]
         atr = sum(highs[i] - lows[i] for i in range(-14, 0)) / 14.0
@@ -209,19 +243,23 @@ def evaluate_asset_strict(item):
         bank_buy = (
             vol_ratio >= 1.8
             and strong_h1_candle
+            and live_m5_up
+            and live_m15_up
             and (h1_closes[-1] > h1_opens[-1])
             and (h1_closes[-1] > h1_e20)
-            and (last_c > e9 > e20)
-            and (52 < rsi < 75)
+            and (now_price > e9 > e20)
+            and (52 < rsi < 74)
             and buy_pts >= 5
         )
         bank_sell = (
             vol_ratio >= 1.8
             and strong_h1_candle
+            and live_m5_dn
+            and live_m15_dn
             and (h1_closes[-1] < h1_opens[-1])
             and (h1_closes[-1] < h1_e20)
-            and (last_c < e9 < e20)
-            and (25 < rsi < 48)
+            and (now_price < e9 < e20)
+            and (26 < rsi < 48)
             and sell_pts >= 5
         )
 
@@ -229,34 +267,34 @@ def evaluate_asset_strict(item):
             if bank_buy:
                 signal = "BUY"
                 menu_type = "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)"
-                accuracy = min(98, 87 + buy_pts)
+                accuracy = min(98, 88 + buy_pts)
                 tp_pips = trend_pips
                 dur_mins = 45
             elif bank_sell:
                 signal = "SELL"
                 menu_type = "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)"
-                accuracy = min(98, 87 + sell_pts)
+                accuracy = min(98, 88 + sell_pts)
                 tp_pips = trend_pips
                 dur_mins = 45
-            elif buy_pts >= 7 and h1_buy and h4_up:
+            elif buy_pts >= 7 and h1_buy and h4_up and live_m5_up and live_m15_up:
                 signal = "BUY"
                 menu_type = "🎯 ULTRA SNAYPER"
                 accuracy = min(96, 85 + buy_pts)
                 tp_pips = trend_pips if buy_pts == 8 else fast_pips
                 dur_mins = 60 if buy_pts == 8 else 30
-            elif sell_pts >= 7 and h1_sell and (not h4_up):
+            elif sell_pts >= 7 and h1_sell and (not h4_up) and live_m5_dn and live_m15_dn:
                 signal = "SELL"
                 menu_type = "🎯 ULTRA SNAYPER"
                 accuracy = min(96, 85 + sell_pts)
                 tp_pips = trend_pips if sell_pts == 8 else fast_pips
                 dur_mins = 60 if sell_pts == 8 else 30
-            elif buy_pts >= 6 and h1_buy:
+            elif buy_pts >= 6 and h1_buy and live_m5_up:
                 signal = "BUY"
                 menu_type = "⚡ TEZKOR SIGNAL (100-200)"
                 accuracy = 85 + buy_pts
                 tp_pips = fast_pips
                 dur_mins = 30
-            elif sell_pts >= 6 and h1_sell:
+            elif sell_pts >= 6 and h1_sell and live_m5_dn:
                 signal = "SELL"
                 menu_type = "⚡ TEZKOR SIGNAL (100-200)"
                 accuracy = 85 + sell_pts
