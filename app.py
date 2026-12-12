@@ -50,63 +50,74 @@ def get_bank_session(hour_uz):
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    fallback = ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash", "gemini-2.0-flash-lite")
+    models_to_try = []
+    try:
+        for m in client.models.list():
+            name = m.name.replace("models/", "")
+            if "gemini" in name and not any(x in name for x in ["embedding", "tts", "audio", "imagen", "veo", "aqa"]):
+                models_to_try.append(name)
+    except Exception:
+        pass
+    fallback = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"]
+    all_candidates = list(dict.fromkeys(fallback + models_to_try))
     last_err = "Model topilmadi"
-    for m in fallback:
+    for m in all_candidates:
         try:
             response = client.models.generate_content(model=m, contents=contents)
             if response and response.text:
                 return response.text, None
         except Exception as e:
-            last_err = str(e)
+            last_err = f"[{m}]: {str(e)}"
     return None, last_err
 
-def fetch_tf_candles(interval, rng, symbol="GC=F"):
+def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F"):
     host = "query1.finance." + "yahoo.com"
     url = f"https://{host}/v8/finance/chart/{symbol}?interval={interval}&range={rng}"
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=8) as resp:
         raw = json.loads(resp.read().decode())
-        res = raw.get("chart").get("result").__getitem__(0)
-        ts = res.get("timestamp")
-        quote = res.get("indicators").get("quote").__getitem__(0)
-        q_open = quote.get("open")
-        q_high = quote.get("high")
-        q_low = quote.get("low")
-        q_close = quote.get("close")
-        q_vol = quote.get("volume")
-        candles = list()
+        res = raw["chart"]["result"][0]
+        ts = res["timestamp"]
+        quote = res["indicators"]["quote"][0]
+        candles = []
         for i in range(len(ts)):
-            if q_close.__getitem__(i) is not None:
-                v = q_vol.__getitem__(i)
-                candles.append((
-                    ts.__getitem__(i),
-                    float(q_open.__getitem__(i)),
-                    float(q_high.__getitem__(i)),
-                    float(q_low.__getitem__(i)),
-                    float(q_close.__getitem__(i)),
-                    float(v if v else 100)
-                ))
+            if quote["close"][i] is not None:
+                candles.append([
+                    ts[i],
+                    float(quote["open"][i]),
+                    float(quote["high"][i]),
+                    float(quote["low"][i]),
+                    float(quote["close"][i]),
+                    float(quote["volume"][i] or 100)
+                ])
+        candles = candles[-220:]
+        if spot_price and len(candles) > 0 and candles[-1][4] > 0:
+            ratio = spot_price / candles[-1][4]
+            for c in candles:
+                c[1] *= ratio
+                c[2] *= ratio
+                c[3] *= ratio
+                c[4] *= ratio
         return candles
 
 def ema_val(data, p):
     k = 2.0 / (p + 1)
-    e = data.__getitem__(0)
-    for i in range(1, len(data)):
-        e = data.__getitem__(i) * k + e * (1 - k)
+    e = data[0]
+    for x in data[1:]:
+        e = x * k + e * (1 - k)
     return e
 
 def rsi_val(data, p=14):
     g, l = 0.0, 0.0
     for i in range(len(data) - p, len(data)):
-        d = data.__getitem__(i) - data.__getitem__(i - 1)
+        d = data[i] - data[i - 1]
         if d >= 0:
             g += d
         else:
             l -= d
     return 100.0 if l == 0 else 100.0 - (100.0 / (1.0 + (g / p) / (l / p)))
 
-XM_ASSETS = (
+XM_ASSETS = [
     {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "pip_usd": 1.0, "tp_pips": 250, "dur": 45},
     {"xm": "SILVER# (XAGUSD)", "yf": "SI=F", "pip": 0.01, "dec": 3, "pip_usd": 5.0, "tp_pips": 120, "dur": 45},
     {"xm": "OIL# (USOIL)", "yf": "CL=F", "pip": 0.01, "dec": 2, "pip_usd": 1.0, "tp_pips": 150, "dur": 60},
@@ -117,14 +128,13 @@ XM_ASSETS = (
     {"xm": "US30# (Dow)", "yf": "YM=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 300, "dur": 45},
     {"xm": "US100# (Nasdaq)", "yf": "NQ=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 350, "dur": 45},
     {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 500, "dur": 60}
-)
-
+]
 def evaluate_asset_strict(item):
     try:
-        closed_mkt, close_reason = is_market_closed_uz(item.get("yf"))
-        c_m15 = fetch_tf_candles("15m", "5d", item.get("yf"))
-        c_h1 = fetch_tf_candles("1h", "1mo", item.get("yf"))
-        c_m5 = fetch_tf_candles("5m", "1d", item.get("yf"))
+        closed_mkt, close_reason = is_market_closed_uz(item["yf"])
+        c_m15 = fetch_tf_candles("15m", "5d", None, item["yf"])
+        c_h1 = fetch_tf_candles("1h", "1mo", None, item["yf"])
+        c_m5 = fetch_tf_candles("5m", "1d", None, item["yf"])
         if len(c_m15) < 70 or len(c_h1) < 80 or len(c_m5) < 2:
             return None
 
@@ -132,64 +142,53 @@ def evaluate_asset_strict(item):
         now_uz = datetime.now(uz_tz)
         session_name = get_bank_session(now_uz.hour)
 
-        h1_closes = list(c.__getitem__(4) for c in c_h1)
-        h1_closes.pop()
-        h1_opens = list(c.__getitem__(1) for c in c_h1)
-        h1_opens.pop()
-        h1_vols = list(c.__getitem__(5) for c in c_h1)
-        h1_vols.pop()
+        h1_closed = c_h1[:-1]
+        h1_closes = [c[4] for c in h1_closed]
+        h1_opens = [c[1] for c in h1_closed]
+        h1_vols = [c[5] for c in h1_closed]
 
-        c_h4 = list()
-        for i in range(3, len(h1_closes), 4):
-            c_h4.append(h1_closes.__getitem__(i))
-        h4_e20 = ema_val(c_h4, 20) if len(c_h4) >= 20 else h1_closes.__getitem__(-1)
-        h4_up = c_h4.__getitem__(-1) > h4_e20
+        c_h4 = [h1_closed[i:i+4][-1][4] for i in range(0, len(h1_closed) - 3, 4)]
+        h4_e20 = ema_val(c_h4[-20:], 20) if len(c_h4) >= 20 else h1_closes[-1]
+        h4_up = c_h4[-1] > h4_e20
 
-        h1_e20 = ema_val(h1_closes, 20)
-        h1_e50 = ema_val(h1_closes, 50)
+        h1_e20 = ema_val(h1_closes[-40:], 20)
+        h1_e50 = ema_val(h1_closes[-60:], 50)
         h1_rsi = rsi_val(h1_closes, 14)
-        h1_last = h1_closes.__getitem__(-1)
-        h1_buy = (h1_last > h1_e20 > h1_e50) and (51 < h1_rsi < 70)
-        h1_sell = (h1_last < h1_e20 < h1_e50) and (30 < h1_rsi < 49)
+        h1_buy = (h1_closes[-1] > h1_e20 > h1_e50) and (51 < h1_rsi < 70)
+        h1_sell = (h1_closes[-1] < h1_e20 < h1_e50) and (30 < h1_rsi < 49)
 
-        avg_vol = sum(h1_vols.__getitem__(i) for i in range(len(h1_vols) - 21, len(h1_vols) - 1)) / 20.0
-        vol_ratio = (h1_vols.__getitem__(-1) / avg_vol) if avg_vol > 0 else 1.0
+        avg_vol = sum(h1_vols[-21:-1]) / 20.0
+        vol_ratio = (h1_vols[-1] / avg_vol) if avg_vol > 0 else 1.0
 
-        closes = list(c.__getitem__(4) for c in c_m15)
-        closes.pop()
-        highs = list(c.__getitem__(2) for c in c_m15)
-        highs.pop()
-        lows = list(c.__getitem__(3) for c in c_m15)
-        lows.pop()
-        opens = list(c.__getitem__(1) for c in c_m15)
-        opens.pop()
+        m15_closed = c_m15[:-1]
+        closes = [c[4] for c in m15_closed]
+        highs = [c[2] for c in m15_closed]
+        lows = [c[3] for c in m15_closed]
+        opens = [c[1] for c in m15_closed]
+        last_c, last_o = closes[-1], opens[-1]
+        prev_c, prev_o = closes[-2], opens[-2]
 
-        last_c = closes.__getitem__(-1)
-        last_o = opens.__getitem__(-1)
-        prev_c = closes.__getitem__(-2)
-        prev_o = opens.__getitem__(-2)
-
-        e9 = ema_val(closes, 9)
-        e20 = ema_val(closes, 20)
-        e50 = ema_val(closes, 50)
+        e9 = ema_val(closes[-30:], 9)
+        e20 = ema_val(closes[-60:], 20)
+        e50 = ema_val(closes[-120:], 50)
         rsi = rsi_val(closes, 14)
-        macd = ema_val(closes, 12) - ema_val(closes, 26)
+        macd = ema_val(closes[-40:], 12) - ema_val(closes[-60:], 26)
 
-        buy_pts = sum((
+        buy_pts = sum([
             last_c > e9, last_c > e20, last_c > e50,
             e9 > e20, e20 > e50, (53 < rsi < 67),
             macd > 0, (last_c > last_o and prev_c > prev_o)
-        ))
-        sell_pts = sum((
+        ])
+        sell_pts = sum([
             last_c < e9, last_c < e20, last_c < e50,
             e9 < e20, e20 < e50, (33 < rsi < 47),
             macd < 0, (last_c < last_o and prev_c < prev_o)
-        ))
+        ])
 
-        now_price = float(c_m5.__getitem__(-1).__getitem__(4))
-        dec = item.get("dec")
-        pip_size = item.get("pip")
-        atr = sum(highs.__getitem__(i) - lows.__getitem__(i) for i in range(-14, 0)) / 14.0
+        now_price = float(c_m5[-1][4])
+        dec = item["dec"]
+        pip_size = item["pip"]
+        atr = sum(highs[i] - lows[i] for i in range(-14, 0)) / 14.0
 
         fast_pips = max(100, min(200, int((atr * 1.8) / pip_size)))
         trend_pips = max(300, min(550, int((atr * 3.5) / pip_size)))
@@ -199,10 +198,10 @@ def evaluate_asset_strict(item):
         menu_type = "KUTILMOQDA"
         accuracy = max(buy_pts, sell_pts) * 10
         tp_pips = fast_pips
-        dur_mins = item.get("dur")
+        dur_mins = item["dur"]
 
-        bank_buy = vol_ratio >= 1.45 and h1_buy and h4_up and (h1_last > h1_opens.__getitem__(-1))
-        bank_sell = vol_ratio >= 1.45 and h1_sell and (not h4_up) and (h1_last < h1_opens.__getitem__(-1))
+        bank_buy = vol_ratio >= 1.45 and h1_buy and h4_up and (h1_closes[-1] > h1_opens[-1])
+        bank_sell = vol_ratio >= 1.45 and h1_sell and (not h4_up) and (h1_closes[-1] < h1_opens[-1])
 
         if not closed_mkt:
             if bank_buy and buy_pts >= 6:
@@ -241,6 +240,7 @@ def evaluate_asset_strict(item):
                 accuracy = 85 + sell_pts
                 tp_pips = fast_pips
                 dur_mins = 30
+
         if signal == "BUY":
             tp_price = round(now_price + tp_pips * pip_size, dec)
             sl_price = round(now_price - sl_pips * pip_size, dec)
@@ -282,7 +282,6 @@ def evaluate_asset_strict(item):
         }
     except Exception:
         return None
-
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -385,4 +384,3 @@ def analyze():
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
     app.run(host='0.0.0.0', port=port)
-
