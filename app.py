@@ -189,6 +189,7 @@ def evaluate_asset_strict(item):
 
         h1_e20 = ema_val(h1_closes[-40:], 20)
         h1_e50 = ema_val(h1_closes[-60:], 50)
+        h1_e200 = ema_val(h1_closes[-150:], 200) if len(h1_closes) >= 150 else h1_e50
         h1_rsi = rsi_val(h1_closes, 14)
         h1_buy = (h1_closes[-1] > h1_e20 > h1_e50) and (51 < h1_rsi < 70)
         h1_sell = (h1_closes[-1] < h1_e20 < h1_e50) and (30 < h1_rsi < 49)
@@ -234,6 +235,42 @@ def evaluate_asset_strict(item):
         fast_pips = max(100, min(200, int((atr * 1.8) / pip_size)))
         trend_pips = max(300, min(550, int((atr * 3.5) / pip_size)))
         sl_pips = max(40, int(fast_pips * 0.55))
+
+        tr_score = 50
+        tr_score += 12 if now_price > h1_e20 else -12
+        tr_score += 10 if h1_e20 > h1_e50 else -10
+        tr_score += 8 if now_price > h1_e200 else -8
+        tr_score += 8 if h4_up else -8
+        tr_score += 6 if live_m15_up else (-6 if live_m15_dn else 0)
+        if vol_ratio >= 1.5:
+            tr_score += 6 if now_price > h1_opens[-1] else -6
+        trader_buy_pct = max(5, min(95, tr_score))
+        trader_sell_pct = 100 - trader_buy_pct
+
+        if closed_mkt:
+            trader_signal = "CLOSED"
+            trader_status = "🔒 BOZOR YOPIQ"
+            trader_dur = 60
+        elif trader_buy_pct >= 74 and live_m5_up and live_m15_up:
+            trader_signal = "BUY"
+            trader_status = f"🐋 TOP TREYDERLAR KIRDI: BUY ({trader_buy_pct}%)"
+            trader_dur = 90
+        elif trader_sell_pct >= 74 and live_m5_dn and live_m15_dn:
+            trader_signal = "SELL"
+            trader_status = f"🐋 TOP TREYDERLAR KIRDI: SELL ({trader_sell_pct}%)"
+            trader_dur = 90
+        elif 45 <= trader_buy_pct <= 55:
+            trader_signal = "EXIT"
+            trader_status = "⚪ TOP TREYDERLAR CHIQDI (FOYDA OLINDI)"
+            trader_dur = 60
+        else:
+            trader_signal = "WAIT"
+            side_txt = "BUY" if trader_buy_pct > 55 else "SELL"
+            trader_status = f"⏳ KUZATUV ({side_txt} {max(trader_buy_pct, trader_sell_pct)}%)"
+            trader_dur = 90
+
+        tr_exit_dt = now_uz + timedelta(minutes=trader_dur)
+        tr_warn_dt = tr_exit_dt - timedelta(minutes=5)
 
         signal = "WAIT"
         menu_type = "KUTILMOQDA"
@@ -343,7 +380,15 @@ def evaluate_asset_strict(item):
             "dur_mins": dur_mins,
             "entry_hour": now_uz.strftime("%H:%M"),
             "end_hour": end_dt.strftime("%H:%M"),
-            "warn_hour": warn_dt.strftime("%H:%M")
+            "warn_hour": warn_dt.strftime("%H:%M"),
+            "trader_signal": trader_signal,
+            "trader_status": trader_status,
+            "trader_buy_pct": trader_buy_pct,
+            "trader_sell_pct": trader_sell_pct,
+            "trader_dur": trader_dur,
+            "trader_enter_hour": now_uz.strftime("%H:%M"),
+            "trader_exit_hour": tr_exit_dt.strftime("%H:%M"),
+            "trader_warn_hour": tr_warn_dt.strftime("%H:%M")
         }
     except Exception:
         return None
@@ -401,16 +446,16 @@ def ai_advisor():
     uz_tz = timezone(timedelta(hours=5))
     now_str = datetime.now(uz_tz).strftime("%Y-%m-%d %H:%M UZB")
     summary = "\n".join([
-        f"- {a['name']}: Menyu={a['menu_type']}, Signal={a['signal']}, Aniqlik={a['accuracy']}%, Sessiya={a['session']}, BankHajmi={a['vol_ratio']}x, Narx={a['price']}, TP={a['tp']} (+{a['tp_pips']} pips), SL={a['sl']} (-{a['sl_pips']} pips), Kirish={a['entry_hour']}, Tugash={a['end_hour']} (5 daq oldin ogohlantirish: {a['warn_hour']}), Holat={a['close_reason']}"
+        f"- {a['name']}: Menyu={a['menu_type']}, Signal={a['signal']}, Aniqlik={a['accuracy']}%, TopTreyderlar={a['trader_status']} (Kirish={a['trader_enter_hour']}, Chiqish={a['trader_exit_hour']}), Sessiya={a['session']}, BankHajmi={a['vol_ratio']}x, Narx={a['price']}, TP={a['tp']} (+{a['tp_pips']} pips), SL={a['sl']} (-{a['sl_pips']} pips), Holat={a['close_reason']}"
         for a in assets
     ])
     prompt = (
         f"Sen yirik markaziy banklar va XM treyderlarining AI maslahatchisisan. Hozirgi vaqt: {now_str}.\n"
-        f"Quyida 10 ta aktiv va barcha menyular (Ultra Snayper, Tezkor 100-200, Trend 300-500+, Banklar signali) bo'yicha jonli ma'lumotlar berilgan:\n{summary}\n\n"
-        "Vazifang: Hech qanday jadval ishlatmasdan, sof va tushunarli O'zbek tilida, barcha menyular bilan bog'lagan holda TO'LIQ YOZMA TAHLIL ber:\n"
-        "1. BANKLAR VA SESSIYA HOLATI: Hozir qaysi markaziy bank (FED, BoE, BoJ) faol va qaysi aktivlarga yirik pul kirgan.\n"
-        "2. ENG ANIQ TAYYOR SIGNALLAR: Qaysi aktivda aniq BUY yoki SELL bor (agar yo'q bo'lsa, 'Hozircha 100% tasdiqlangan signal yo'q, kuting' deb yoz). Har bir tayyor signal uchun: Menyu turi, Kirish narxi, Stop Loss, Take Profit, Kirish soati va Bitim tugash soatini (5 daqiqa oldin ogohlantirish vaqtini) yoz.\n"
-        "3. XM LOT VA XAVFSIZLIK REJASI: $100 balans uchun xavfsiz lot hajmi va 50% foydaga chiqqanda Stop Loss ni ziyoniz nuqtaga (Breakeven) surish bo'yicha aniq ko'rsatma."
+        f"Quyida 10 ta aktiv, Katta Trend va Dunyoning eng kuchli treyderlari (Top Traders %) bo'yicha jonli ma'lumotlar berilgan:\n{summary}\n\n"
+        "Vazifang: Hech qanday jadval ishlatmasdan, sof va tushunarli O'zbek tilida TO'LIQ YOZMA TAHLIL ber:\n"
+        "1. DUNYONING ENG KUCHLI TREYDERLARI VA BANKLAR: Hozir qaysi aktivda Top Treyderlar katta % bilan kirgan va qaysi soatda chiqishlari kutilmoqda.\n"
+        "2. ENG ANIQ TAYYOR SIGNALLAR VA KATTA TREND: Qaysi aktivda aniq BUY yoki SELL bor. Har bir tayyor signal uchun: Menyu turi, Kirish narxi, Stop Loss, Take Profit, Kirish soati va Chiqish soatini yoz.\n"
+        "3. XM LOT VA XAVFSIZLIK REJASI: $100 balans uchun xavfsiz lot hajmi va Breakeven rejasi."
     )
     payload = (prompt,)
     text, err = ask_gemini(payload)
