@@ -127,7 +127,7 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
     </div>
   </div>
   <div id="assets-container">
-    <div style="text-align:center;color:#f0b90b;padding:20px;">10 ta bozor va markaziy banklar oqimi tekshirilmoqda...</div>
+    <div style="text-align:center;color:#f0b90b;padding:20px;">Eng kuchli 6 ta bozor va markaziy banklar oqimi tekshirilmoqda...</div>
   </div>
 </div>
 
@@ -142,7 +142,7 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
 <div id="tab-ai" class="tab-content">
   <div class="box">
     <h3 style="margin-top:0;color:#0ecb81;font-size:15px;">🤖 AI YORDAMCHI (TO'LIQ YOZMA TAHLIL)</h3>
-    <p style="font-size:12px;color:#848e9c;margin-top:0;">Barcha 10 ta aktiv, GOLD+BTC 300+ PIPS Sxema, Top Treyderlar % va kirish-chiqish soatlarini yozma tushuntirib beradi.</p>
+    <p style="font-size:12px;color:#848e9c;margin-top:0;">Eng kuchli 6 ta aktiv, GOLD+BTC 300+ PIPS Sxema, Top Treyderlar % va kirish-chiqish soatlarini yozma tushuntirib beradi.</p>
     <button id="aiBtn" class="btn-ai" onclick="runAiAdvisor()">🧠 TO'LIQ AI TAHLILNI OLISH</button>
     <div id="aiAdviceBox"></div>
   </div>
@@ -496,31 +496,53 @@ window.addEventListener("focus",()=>{fetchAllSignals();checkActiveTradeTimer();}
 
 async function runAiAdvisor(){
 const btn=document.getElementById('aiBtn'),box=document.getElementById('aiAdviceBox');
-btn.disabled=true;btn.innerText="⏳ AI BARCHA MENYULARNI TAHLIL QILMOQDA...";
-box.style.display="block";box.innerText="10 ta aktiv, Top Treyderlar %, markaziy banklar va kirish-chiqish soatlari jamlanmoqda...";
+btn.disabled=true;btn.innerText="⏳ AI TAHLIL TAYYORLANMOQDA...";
+box.style.display="block";box.innerText="Eng kuchli 6 ta aktiv, GOLD+BTC 300+ PIPS sxema va Top Treyderlar tahlil qilinmoqda...";
+for(let i=0;i<2;i++){
 try{
-const r=await fetch('/ai_advisor'),d=await r.json();
-box.innerText=d.advice||d.error;
-}catch(e){box.innerText="Xatolik yuz berdi. Qayta urinib koring.";}
-finally{btn.disabled=false;btn.innerText="🧠 TOLIQ AI TAHLILNI OLISH";}
+const ctrl=new AbortController();
+const tId=setTimeout(()=>ctrl.abort(),22000);
+const r=await fetch('/ai_advisor',{signal:ctrl.signal});
+clearTimeout(tId);
+const d=await r.json();
+if(d.advice){box.innerText=d.advice;btn.disabled=false;btn.innerText="🧠 TO'LIQ AI TAHLILNI OLISH";return;}
+if(i===1){box.innerText=d.error||"AI band, 10 soniyadan keyin qayta bosing.";}
+}catch(e){
+if(i===0){box.innerText="⏳ Server uyg'onmoqda, avtomatik qayta urinilmoqda...";}
+else{box.innerText="⚠️ Server band yoki internet sekin. Yana bir marta bosing.";}
+}
+await new Promise(res=>setTimeout(res,2000));
+}
+btn.disabled=false;btn.innerText="🧠 TO'LIQ AI TAHLILNI OLISH";
 }
 
 async function analyzeImage(){
 const inp=document.getElementById('imageInput'),btn=document.getElementById('analyzeBtn'),box=document.getElementById('resultBox');
 if(!inp.files.length){alert("Avval XM skrinshotini tanlang!");return;}
 btn.disabled=true;btn.innerText="⏳ SKRINSHOT TAHLIL QILINMOQDA...";
-box.style.display="block";box.innerText="Grafik tekshirilmoqda...";
+box.style.display="block";box.innerText="XM grafigi va spred o'qilmoqda...";
+for(let i=0;i<2;i++){
 const fd=new FormData();fd.append("image",inp.files.item(0));
 try{
-const r=await fetch('/analyze',{method:'POST',body:fd}),d=await r.json();
-box.innerText=d.result||d.error;
-}catch(e){box.innerText="Rasm tahlilida xatolik yuz berdi.";}
-finally{btn.disabled=false;btn.innerText="🔍 SKRINSHOTNI TAHLIL QILISH";}
+const ctrl=new AbortController();
+const tId=setTimeout(()=>ctrl.abort(),22000);
+const r=await fetch('/analyze',{method:'POST',body:fd,signal:ctrl.signal});
+clearTimeout(tId);
+const d=await r.json();
+if(d.result){box.innerText=d.result;btn.disabled=false;btn.innerText="🔍 SKRINSHOTNI TAHLIL QILISH";return;}
+if(i===1){box.innerText=d.error||"AI band, qayta urinib ko'ring.";}
+}catch(e){
+if(i===0){box.innerText="⏳ Server uyg'onmoqda, avtomatik qayta urinilmoqda...";}
+else{box.innerText="⚠️ Rasm yuklashda vaqt tugadi. Qayta bosing.";}
+}
+await new Promise(res=>setTimeout(res,2000));
+}
+btn.disabled=false;btn.innerText="🔍 SKRINSHOTNI TAHLIL QILISH";
 }
 
 renderHistory();
 fetchAllSignals();
-setInterval(fetchAllSignals,20000);
+setInterval(fetchAllSignals,25000);
 </script>
 </body>
 </html>
