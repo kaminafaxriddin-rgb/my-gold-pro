@@ -27,7 +27,6 @@ CACHE_DATA = {"timestamp": 0, "assets": []}
 NEWS_CACHE = {"timestamp": 0, "alert": ""}
 TRADER_TIMERS = {}
 SIGNAL_TIMERS = {}
-GOLD_BTC_TIMERS = {}
 
 def get_high_impact_news_uz():
     now_ts = time.time()
@@ -139,6 +138,7 @@ def get_binance_top_traders():
     except Exception:
         pass
     return None, None
+
 def get_binance_open_interest():
     try:
         host = "fapi.binance." + "com"
@@ -194,15 +194,11 @@ def get_live_xm_spot(yf_sym):
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    fallback = ["gemini-3.8-flash", "gemini-3.5-flash"]
+    fallback = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
     last_err = "Model topilmadi"
     for m in fallback:
         try:
-            response = client.models.generate_content(
-                model=m,
-                contents=contents,
-                config={"http_options": {"timeout": 20000}}
-            )
+            response = client.models.generate_content(model=m, contents=contents)
             if response and response.text:
                 return response.text, None
         except Exception as e:
@@ -268,6 +264,7 @@ XM_ASSETS = [
     {"xm": "US30# (Dow)", "yf": "YM=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 300, "dur": 45},
     {"xm": "US100# (Nasdaq)", "yf": "NQ=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 350, "dur": 45}
 ]
+
 def evaluate_asset_strict(item):
     try:
         sym = item["yf"]
@@ -479,12 +476,12 @@ def evaluate_asset_strict(item):
                 accuracy = min(96, 85 + sell_pts)
                 tp_pips = trend_pips if sell_pts == 8 else fast_pips
                 dur_mins = 60 if sell_pts == 8 else 30
-            elif buy_pts >= 6 and h1_buy and live_m5_up and ("BUY" in tv_rec_15):
+            elif buy_pts >= 5 and live_m5_up and (h1_buy or "BUY" in tv_rec_15):
                 signal, menu_type = "BUY", "⚡ TEZKOR SIGNAL (100-200)"
-                accuracy, tp_pips, dur_mins = 85 + buy_pts, fast_pips, 30
-            elif sell_pts >= 6 and h1_sell and live_m5_dn and ("SELL" in tv_rec_15):
+                accuracy, tp_pips, dur_mins = 84 + buy_pts, fast_pips, 30
+            elif sell_pts >= 5 and live_m5_dn and (h1_sell or "SELL" in tv_rec_15):
                 signal, menu_type = "SELL", "⚡ TEZKOR SIGNAL (100-200)"
-                accuracy, tp_pips, dur_mins = 85 + sell_pts, fast_pips, 30
+                accuracy, tp_pips, dur_mins = 84 + sell_pts, fast_pips, 30
 
         if signal == "BUY":
             tp_price = round(now_price + tp_pips * pip_size, dec)
