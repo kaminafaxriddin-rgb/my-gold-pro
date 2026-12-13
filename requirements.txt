@@ -1,5 +1,6 @@
 flask
 google-genai
 pillow
+gtts
 gunicorn
-gTTS
+tradingview-ta
