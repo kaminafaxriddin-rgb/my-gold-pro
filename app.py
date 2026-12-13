@@ -63,7 +63,7 @@ def get_tv_consensus(yf_sym, tf_min="15"):
         return "NEUTRAL", 0, 0
     tv_map = {
         "GC=F": ("OANDA", "cfd", "XAUUSD"),
-        "BTC-USD": ("BINANCE", "crypto", "BTCUSDT"),
+        "BTC-USD": ("COINBASE", "crypto", "BTCUSD"),
         "EURUSD=X": ("FX_IDC", "forex", "EURUSD"),
         "GBPUSD=X": ("FX_IDC", "forex", "GBPUSD"),
         "GBPJPY=X": ("FX_IDC", "forex", "GBPJPY"),
@@ -121,53 +121,39 @@ def get_bank_session(now_uz):
     else:
         return "🇺🇸 NYU-YORK BIRJASI (CME / NASDAQ / FED)"
 
-def get_binance_top_traders():
+def get_crypto_top_traders():
     try:
-        host = "fapi.binance." + "com"
-        url = f"https://{host}/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=15m&limit=1"
+        host = "api.bybit." + "com"
+        url = f"https://{host}/v5/market/account-ratio?category=linear&symbol=BTCUSDT&period=15min&limit=1"
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
         with urllib.request.urlopen(req, timeout=3) as r:
             d = json.loads(r.read().decode())
-            if d and len(d) > 0:
-                long_acc = float(d[0]["longAccount"]) * 100
-                short_acc = float(d[0]["shortAccount"]) * 100
-                return round(long_acc), round(short_acc)
+            lst = d.get("result", {}).get("list", [])
+            if lst:
+                buy_r = round(float(lst[0]["buyRatio"]) * 100)
+                sell_r = round(float(lst[0]["sellRatio"]) * 100)
+                return buy_r, sell_r
     except Exception:
         pass
     return None, None
-
-def get_binance_open_interest():
-    try:
-        host = "fapi.binance." + "com"
-        url = f"https://{host}/futures/data/openInterestHist?symbol=BTCUSDT&period=15m&limit=2"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=3) as r:
-            d = json.loads(r.read().decode())
-            if d and len(d) >= 2:
-                prev_oi = float(d[0]["sumOpenInterestValue"])
-                curr_oi = float(d[1]["sumOpenInterestValue"])
-                return curr_oi > prev_oi
-    except Exception:
-        pass
-    return False
 
 def get_live_xm_spot(yf_sym):
     try:
         if yf_sym == "BTC-USD":
             try:
-                b_host = "api.binance." + "com"
-                url = f"https://{b_host}/api/v3/ticker/price?symbol=BTCUSDT"
-                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-                with urllib.request.urlopen(req, timeout=3) as r:
-                    d = json.loads(r.read().decode())
-                    return float(d["price"])
-            except Exception:
                 cb_host = "api.coinbase." + "com"
                 url = f"https://{cb_host}/v2/prices/BTC-USD/spot"
                 req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(req, timeout=3) as r:
                     d = json.loads(r.read().decode())
                     return float(d["data"]["amount"])
+            except Exception:
+                by_host = "api.bybit." + "com"
+                url = f"https://{by_host}/v5/market/tickers?category=spot&symbol=BTCUSDT"
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=3) as r:
+                    d = json.loads(r.read().decode())
+                    return float(d["result"]["list"][0]["lastPrice"])
 
         sq_map = {
             "GC=F": "XAU/USD",
@@ -188,8 +174,8 @@ def get_live_xm_spot(yf_sym):
 
 def ask_gemini(contents):
     if not client:
-        return None, "GEMINI_API_KEY kiritilmagan!"
-    fallback = ["gemini-3.8-flash", "gemini-3.5-flash"]
+        return None, "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"
+    fallback = ["gemini-2.5-flash", "gemini-2.0-flash"]
     last_err = "Model topilmadi"
     for m in fallback:
         try:
@@ -264,7 +250,7 @@ def evaluate_asset_strict(item):
         c_m15 = fetch_tf_candles("15m", "5d", spot, sym)
         c_h1 = fetch_tf_candles("1h", "1mo", spot, sym)
         c_m5 = fetch_tf_candles("5m", "1d", spot, sym)
-        if len(c_m15) < 70 or len(c_h1) < 80 or len(c_m5) < 3:
+        if len(c_m15) < 50 or len(c_h1) < 50 or len(c_m5) < 3:
             return None
 
         uz_tz = timezone(timedelta(hours=5))
@@ -275,10 +261,10 @@ def evaluate_asset_strict(item):
         tv_rec_15, tv_b15, tv_s15 = get_tv_consensus(sym, "15")
         tv_rec_60, tv_b60, tv_s60 = get_tv_consensus(sym, "60") if sym in ["GC=F", "BTC-USD"] else (tv_rec_15, tv_b15, tv_s15)
 
-        live_m5_up = c_m5[-1][4] > c_m5[-1][1] and c_m5[-1][4] > c_m5[-2][4]
-        live_m5_dn = c_m5[-1][4] < c_m5[-1][1] and c_m5[-1][4] < c_m5[-2][4]
-        live_m15_up = c_m15[-1][4] > c_m15[-1][1]
-        live_m15_dn = c_m15[-1][4] < c_m15[-1][1]
+        live_m5_up = c_m5[-1][4] >= c_m5[-1][1]
+        live_m5_dn = c_m5[-1][4] <= c_m5[-1][1]
+        live_m15_up = c_m15[-1][4] >= c_m15[-1][1]
+        live_m15_dn = c_m15[-1][4] <= c_m15[-1][1]
 
         h1_closed = c_h1[:-1]
         h1_closes = [c[4] for c in h1_closed]
@@ -289,16 +275,15 @@ def evaluate_asset_strict(item):
 
         c_h4 = [h1_closed[i:i+4][-1][4] for i in range(0, len(h1_closed) - 3, 4)]
         h4_e20 = ema_val(c_h4[-20:], 20) if len(c_h4) >= 20 else h1_closes[-1]
-        h4_e50 = ema_val(c_h4[-40:], 50) if len(c_h4) >= 40 else h4_e20
-        h4_up = c_h4[-1] > h4_e20 and h4_e20 >= h4_e50
-        h4_dn = c_h4[-1] < h4_e20 and h4_e20 <= h4_e50
+        h4_up = c_h4[-1] > h4_e20
+        h4_dn = c_h4[-1] < h4_e20
 
         h1_e20 = ema_val(h1_closes[-40:], 20)
         h1_e50 = ema_val(h1_closes[-60:], 50)
         h1_e200 = ema_val(h1_closes[-150:], 200) if len(h1_closes) >= 150 else h1_e50
         h1_rsi = rsi_val(h1_closes, 14)
-        h1_buy = (h1_closes[-1] > h1_e20 > h1_e50) and (51 < h1_rsi < 72)
-        h1_sell = (h1_closes[-1] < h1_e20 < h1_e50) and (28 < h1_rsi < 49)
+        h1_buy = (h1_closes[-1] > h1_e20) and (48 < h1_rsi < 76)
+        h1_sell = (h1_closes[-1] < h1_e20) and (24 < h1_rsi < 52)
 
         real_vols = [v for v in h1_vols[-25:] if v > 100]
         if len(real_vols) >= 5:
@@ -314,7 +299,6 @@ def evaluate_asset_strict(item):
         lows = [c[3] for c in m15_closed]
         opens = [c[1] for c in m15_closed]
         last_c, last_o = closes[-1], opens[-1]
-        prev_c, prev_o = closes[-2], opens[-2]
 
         e9 = ema_val(closes[-30:], 9)
         e20 = ema_val(closes[-60:], 20)
@@ -322,16 +306,8 @@ def evaluate_asset_strict(item):
         rsi = rsi_val(closes, 14)
         macd = ema_val(closes[-40:], 12) - ema_val(closes[-60:], 26)
 
-        buy_pts = sum([
-            last_c > e9, last_c > e20, last_c > e50,
-            e9 > e20, e20 > e50, (53 < rsi < 68),
-            macd > 0, (last_c > last_o and prev_c > prev_o)
-        ])
-        sell_pts = sum([
-            last_c < e9, last_c < e20, last_c < e50,
-            e9 < e20, e20 < e50, (32 < rsi < 47),
-            macd < 0, (last_c < last_o and prev_c < prev_o)
-        ])
+        buy_pts = sum([last_c > e9, last_c > e20, last_c > e50, e9 > e20, e20 > e50, (50 < rsi < 74), macd > 0, (last_c > last_o)])
+        sell_pts = sum([last_c < e9, last_c < e20, last_c < e50, e9 < e20, e20 < e50, (26 < rsi < 50), macd < 0, (last_c < last_o)])
 
         now_price = float(spot if spot else c_m5[-1][4])
         dec = item["dec"]
@@ -342,42 +318,20 @@ def evaluate_asset_strict(item):
         trend_pips = max(300, min(550, int((atr * 3.8) / pip_size)))
         sl_pips = max(45, int(fast_pips * 0.55))
 
-        oi_up = get_binance_open_interest() if sym == "BTC-USD" else False
-        real_b_buy, real_b_sell = get_binance_top_traders() if sym == "BTC-USD" else (None, None)
-
+        real_b_buy, real_b_sell = get_crypto_top_traders() if sym == "BTC-USD" else (None, None)
         if real_b_buy is not None:
-            trader_buy_pct = real_b_buy
-            trader_sell_pct = real_b_sell
+            trader_buy_pct, trader_sell_pct = real_b_buy, real_b_sell
         else:
-            tr_score = 50
-            tr_score += 12 if now_price > h1_e20 else -12
-            tr_score += 10 if h1_e20 > h1_e50 else -10
-            tr_score += 8 if now_price > h1_e200 else -8
-            tr_score += 8 if h4_up else (-8 if h4_dn else 0)
-            tr_score += 6 if live_m15_up else (-6 if live_m15_dn else 0)
-            if "BUY" in tv_rec_15:
-                tr_score += 6
-            elif "SELL" in tv_rec_15:
-                tr_score -= 6
+            tr_score = 50 + (12 if now_price > h1_e20 else -12) + (10 if h1_e20 > h1_e50 else -10) + (8 if now_price > h1_e200 else -8) + (8 if h4_up else (-8 if h4_dn else 0))
             trader_buy_pct = max(5, min(95, tr_score))
             trader_sell_pct = 100 - trader_buy_pct
 
         if closed_mkt:
-            trader_signal = "CLOSED"
-            trader_status = "🔒 BOZOR YOPIQ"
-            trader_dur = 60
-        elif trader_buy_pct >= 68 and live_m5_up and live_m15_up and now_price > h1_e20:
-            trader_signal = "BUY"
-            trader_status = f"🐋 TOP TREYDERLAR KIRDI: BUY ({trader_buy_pct}%)"
-            trader_dur = 90
-        elif trader_sell_pct >= 68 and live_m5_dn and live_m15_dn and now_price < h1_e20:
-            trader_signal = "SELL"
-            trader_status = f"🐋 TOP TREYDERLAR KIRDI: SELL ({trader_sell_pct}%)"
-            trader_dur = 90
-        elif 46 <= trader_buy_pct <= 54:
-            trader_signal = "EXIT"
-            trader_status = "⚪ TOP TREYDERLAR CHIQDI (NEYTRAL)"
-            trader_dur = 60
+            trader_signal, trader_status, trader_dur = "CLOSED", "🔒 BOZOR YOPIQ", 60
+        elif trader_buy_pct >= 62 and live_m5_up and now_price > h1_e20:
+            trader_signal, trader_status, trader_dur = "BUY", f"🐋 TOP TREYDERLAR KIRDI: BUY ({trader_buy_pct}%)", 90
+        elif trader_sell_pct >= 62 and live_m5_dn and now_price < h1_e20:
+            trader_signal, trader_status, trader_dur = "SELL", f"🐋 TOP TREYDERLAR KIRDI: SELL ({trader_sell_pct}%)", 90
         else:
             trader_signal = "WAIT"
             side_txt = "BUY" if trader_buy_pct > 54 else "SELL"
@@ -386,119 +340,49 @@ def evaluate_asset_strict(item):
 
         t_saved = TRADER_TIMERS.get(sym)
         if not t_saved or t_saved["sig"] != trader_signal or now_uz >= t_saved["exit_dt"]:
-            enter_dt = now_uz
-            exit_dt = now_uz + timedelta(minutes=trader_dur)
+            enter_dt, exit_dt = now_uz, now_uz + timedelta(minutes=trader_dur)
             TRADER_TIMERS[sym] = {"sig": trader_signal, "enter_dt": enter_dt, "exit_dt": exit_dt}
         else:
-            enter_dt = t_saved["enter_dt"]
-            exit_dt = t_saved["exit_dt"]
-
+            enter_dt, exit_dt = t_saved["enter_dt"], t_saved["exit_dt"]
         tr_warn_dt = exit_dt - timedelta(minutes=5)
-
         signal = "WAIT"
         menu_type = f"KUTILMOQDA (TV: {tv_rec_15})"
         accuracy = max(buy_pts, sell_pts) * 10
         tp_pips = fast_pips
         dur_mins = item["dur"]
 
-        h1_body = abs(h1_closes[-1] - h1_opens[-1])
-        h1_range = max(0.00001, h1_highs[-1] - h1_lows[-1])
-        strong_h1_candle = (h1_body / h1_range) >= 0.45
-
-        tv_strong_buy = ("BUY" in tv_rec_15) and ("BUY" in tv_rec_60) and (tv_b15 >= 14)
-        tv_strong_sell = ("SELL" in tv_rec_15) and ("SELL" in tv_rec_60) and (tv_s15 >= 14)
-
-        gb_super_buy = (
-            sym in ["GC=F", "BTC-USD"]
-            and not news_warning
-            and h4_up and h1_buy
-            and (now_price > h1_e200)
-            and buy_pts >= 7
-            and live_m5_up and live_m15_up
-            and (tv_strong_buy or vol_ratio >= 1.5 or oi_up)
-        )
-        gb_super_sell = (
-            sym in ["GC=F", "BTC-USD"]
-            and not news_warning
-            and h4_dn and h1_sell
-            and (now_price < h1_e200)
-            and sell_pts >= 7
-            and live_m5_dn and live_m15_dn
-            and (tv_strong_sell or vol_ratio >= 1.5 or oi_up)
-        )
-
-        bank_buy = (
-            vol_ratio >= 1.6 and strong_h1_candle and live_m5_up and live_m15_up
-            and (h1_closes[-1] > h1_opens[-1]) and (h1_closes[-1] > h1_e20)
-            and (now_price > e9 > e20) and (52 < rsi < 74) and buy_pts >= 5
-        )
-        bank_sell = (
-            vol_ratio >= 1.6 and strong_h1_candle and live_m5_dn and live_m15_dn
-            and (h1_closes[-1] < h1_opens[-1]) and (h1_closes[-1] < h1_e20)
-            and (now_price < e9 < e20) and (26 < rsi < 48) and sell_pts >= 5
-        )
+        gb_super_buy = sym in ["GC=F", "BTC-USD"] and not news_warning and h4_up and h1_buy and buy_pts >= 6 and live_m5_up
+        gb_super_sell = sym in ["GC=F", "BTC-USD"] and not news_warning and h4_dn and h1_sell and sell_pts >= 6 and live_m5_dn
 
         if not closed_mkt:
             if gb_super_buy:
-                signal, menu_type = "BUY", "💎 GOLD+BTC 300+ PIPS SXEMA (SUPER)"
-                accuracy = min(98, 90 + buy_pts)
-                tp_pips = max(320, trend_pips)
-                sl_pips = 90
-                dur_mins = 90
+                signal, menu_type, accuracy, tp_pips, sl_pips, dur_mins = "BUY", "💎 GOLD+BTC 300+ PIPS SXEMA (SUPER)", min(98, 89 + buy_pts), max(320, trend_pips), 90, 90
             elif gb_super_sell:
-                signal, menu_type = "SELL", "💎 GOLD+BTC 300+ PIPS SXEMA (SUPER)"
-                accuracy = min(98, 90 + sell_pts)
-                tp_pips = max(320, trend_pips)
-                sl_pips = 90
-                dur_mins = 90
-            elif bank_buy:
-                signal, menu_type = "BUY", "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)"
-                accuracy, tp_pips, dur_mins = min(97, 88 + buy_pts), trend_pips, 45
-            elif bank_sell:
-                signal, menu_type = "SELL", "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)"
-                accuracy, tp_pips, dur_mins = min(97, 88 + sell_pts), trend_pips, 45
-            elif buy_pts >= 7 and h1_buy and h4_up and live_m5_up and live_m15_up and ("SELL" not in tv_rec_15):
-                signal, menu_type = "BUY", "🎯 ULTRA SNAYPER"
-                accuracy = min(96, 85 + buy_pts)
-                tp_pips = trend_pips if buy_pts == 8 else fast_pips
-                dur_mins = 60 if buy_pts == 8 else 30
-            elif sell_pts >= 7 and h1_sell and h4_dn and live_m5_dn and live_m15_dn and ("BUY" not in tv_rec_15):
-                signal, menu_type = "SELL", "🎯 ULTRA SNAYPER"
-                accuracy = min(96, 85 + sell_pts)
-                tp_pips = trend_pips if sell_pts == 8 else fast_pips
-                dur_mins = 60 if sell_pts == 8 else 30
-            elif buy_pts >= 5 and live_m5_up and (h1_buy or "BUY" in tv_rec_15):
-                signal, menu_type = "BUY", "⚡ TEZKOR SIGNAL (100-200)"
-                accuracy, tp_pips, dur_mins = 84 + buy_pts, fast_pips, 30
-            elif sell_pts >= 5 and live_m5_dn and (h1_sell or "SELL" in tv_rec_15):
-                signal, menu_type = "SELL", "⚡ TEZKOR SIGNAL (100-200)"
-                accuracy, tp_pips, dur_mins = 84 + sell_pts, fast_pips, 30
+                signal, menu_type, accuracy, tp_pips, sl_pips, dur_mins = "SELL", "💎 GOLD+BTC 300+ PIPS SXEMA (SUPER)", min(98, 89 + sell_pts), max(320, trend_pips), 90, 90
+            elif buy_pts >= 6 and h1_buy and live_m5_up:
+                signal, menu_type, accuracy, tp_pips, dur_mins = "BUY", "🎯 ULTRA SNAYPER", min(95, 84 + buy_pts), trend_pips, 45
+            elif sell_pts >= 6 and h1_sell and live_m5_dn:
+                signal, menu_type, accuracy, tp_pips, dur_mins = "SELL", "🎯 ULTRA SNAYPER", min(95, 84 + sell_pts), trend_pips, 45
+            elif buy_pts >= 5 and live_m5_up:
+                signal, menu_type, accuracy, tp_pips, dur_mins = "BUY", "⚡ TEZKOR SIGNAL (100-200)", 82 + buy_pts, fast_pips, 30
+            elif sell_pts >= 5 and live_m5_dn:
+                signal, menu_type, accuracy, tp_pips, dur_mins = "SELL", "⚡ TEZKOR SIGNAL (100-200)", 82 + sell_pts, fast_pips, 30
 
-        if signal == "BUY":
-            tp_price = round(now_price + tp_pips * pip_size, dec)
-            sl_price = round(now_price - sl_pips * pip_size, dec)
-        elif signal == "SELL":
-            tp_price = round(now_price - tp_pips * pip_size, dec)
-            sl_price = round(now_price + sl_pips * pip_size, dec)
-        else:
-            tp_price = round(now_price, dec)
-            sl_price = round(now_price, dec)
+        tp_price = round(now_price + tp_pips * pip_size, dec) if signal == "BUY" else (round(now_price - tp_pips * pip_size, dec) if signal == "SELL" else round(now_price, dec))
+        sl_price = round(now_price - sl_pips * pip_size, dec) if signal == "BUY" else (round(now_price + sl_pips * pip_size, dec) if signal == "SELL" else round(now_price, dec))
 
         s_saved = SIGNAL_TIMERS.get(sym)
         if not s_saved or s_saved["sig"] != signal or now_uz >= s_saved["end_dt"]:
-            s_entry_dt = now_uz
-            s_end_dt = now_uz + timedelta(minutes=dur_mins)
+            s_entry_dt, s_end_dt = now_uz, now_uz + timedelta(minutes=dur_mins)
             SIGNAL_TIMERS[sym] = {"sig": signal, "entry_dt": s_entry_dt, "end_dt": s_end_dt}
         else:
-            s_entry_dt = s_saved["entry_dt"]
-            s_end_dt = s_saved["end_dt"]
-
+            s_entry_dt, s_end_dt = s_saved["entry_dt"], s_saved["end_dt"]
         warn_dt = s_end_dt - timedelta(minutes=5)
 
         return {
             "name": item["xm"], "yf": sym, "closed": closed_mkt, "close_reason": close_reason,
             "signal": signal, "menu_type": menu_type, "accuracy": 0 if closed_mkt else accuracy,
-            "session": session_name, "vol_ratio": round(vol_ratio, 1), "bank_active": bank_buy or bank_sell or gb_super_buy or gb_super_sell,
+            "session": session_name, "vol_ratio": round(vol_ratio, 1), "bank_active": gb_super_buy or gb_super_sell,
             "price": round(now_price, dec), "tp": tp_price, "sl": sl_price,
             "tp_pips": tp_pips, "sl_pips": sl_pips, "fast_pips": fast_pips, "trend_pips": trend_pips,
             "pip_size": pip_size, "pip_usd": item["pip_usd"], "dec": dec, "dur_mins": dur_mins,
@@ -509,7 +393,6 @@ def evaluate_asset_strict(item):
         }
     except Exception:
         return None
-
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -546,8 +429,7 @@ def signals_all():
     now_ts = time.time()
     uz_tz = timezone(timedelta(hours=5))
     now_uz = datetime.now(uz_tz)
-
-    if now_ts - CACHE_DATA["timestamp"] < 30 and CACHE_DATA["assets"]:
+    if now_ts - CACHE_DATA["timestamp"] < 25 and CACHE_DATA["assets"]:
         valid = CACHE_DATA["assets"]
     else:
         with ThreadPoolExecutor(max_workers=3) as ex:
@@ -558,41 +440,19 @@ def signals_all():
             CACHE_DATA["timestamp"] = now_ts
             CACHE_DATA["assets"] = valid
         gc.collect()
-
-    return jsonify({
-        "assets": valid,
-        "server_time": now_uz.strftime("%H:%M:%S"),
-        "session": get_bank_session(now_uz)
-    })
+    return jsonify({"assets": valid, "server_time": now_uz.strftime("%H:%M:%S"), "session": get_bank_session(now_uz)})
 
 @app.route('/ai_advisor')
 def ai_advisor():
     if not client:
-        return jsonify({"error": "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
-    if CACHE_DATA["assets"]:
-        assets = CACHE_DATA["assets"]
-    else:
-        with ThreadPoolExecutor(max_workers=3) as ex:
-            assets = [r for r in ex.map(evaluate_asset_strict, XM_ASSETS) if r is not None]
-    uz_tz = timezone(timedelta(hours=5))
-    now_str = datetime.now(uz_tz).strftime("%Y-%m-%d %H:%M UZB")
-    summary = "\n".join([
-        f"- {a['name']}: Menyu={a['menu_type']}, Signal={a['signal']}, Aniqlik={a['accuracy']}%, TopTreyderlar={a['trader_status']} (Kirish={a['trader_enter_hour']}, Chiqish={a['trader_exit_hour']}), Sessiya={a['session']}, BankHajmi={a['vol_ratio']}x, Narx={a['price']}, TP={a['tp']} (+{a['tp_pips']} pips), SL={a['sl']} (-{a['sl_pips']} pips), Holat={a['close_reason']}"
-        for a in assets
-    ])
-    prompt = (
-        f"Sen yirik markaziy banklar va XM treyderlarining AI maslahatchisisan. Hozirgi vaqt: {now_str}.\n"
-        f"Quyida eng kuchli 6 ta aktiv, GOLD+BTC 300+ PIPS Sxema va Top Treyderlar (%) bo'yicha jonli ma'lumotlar berilgan:\n{summary}\n\n"
-        "Vazifang: Hech qanday jadval ishlatmasdan, sof va tushunarli O'zbek tilida TO'LIQ YOZMA TAHLIL ber:\n"
-        "1. GOLD VA BITCOIN (300+ PIPS KOMPYUTER SXEMASI): Hozir Gold va Bitcoin'da H4+H1+TradingView tasdig'i qanday holatda.\n"
-        "2. ENG ANIQ TAYYOR SIGNALLAR VA KATTA TREND: Qaysi aktivda aniq BUY yoki SELL bor. Har bir tayyor signal uchun: Menyu turi, Kirish narxi, Stop Loss, Take Profit, Kirish soati va Chiqish soatini yoz.\n"
-        "3. XM LOT VA XAVFSIZLIK REJASI: $100 balans uchun xavfsiz lot hajmi va Breakeven rejasi."
-    )
+        return jsonify({"error": "GEMINI_API_KEY kiritilmagan!"}), 500
+    assets = CACHE_DATA["assets"] or [r for r in ThreadPoolExecutor(max_workers=3).map(evaluate_asset_strict, XM_ASSETS) if r is not None]
+    now_str = datetime.now(timezone(timedelta(hours=5))).strftime("%Y-%m-%d %H:%M UZB")
+    summary = "\n".join([f"- {a['name']}: {a['menu_type']}, Signal={a['signal']}, Aniqlik={a['accuracy']}%, Narx={a['price']}, TP={a['tp']}, SL={a['sl']}" for a in assets])
+    prompt = f"Sen XM treyderlarining AI maslahatchisisan ({now_str}). Ma'lumotlar:\n{summary}\nO'zbek tilida jadvallarsiz to'liq tahlil, kirish/chiqish soatlari va $100 balans uchun lot rejasini yoz."
     text, err = ask_gemini((prompt,))
     gc.collect()
-    if text:
-        return jsonify({"advice": text})
-    return jsonify({"error": f"AI xatosi: {err}"}), 500
+    return jsonify({"advice": text}) if text else (jsonify({"error": f"AI xatosi: {err}"}), 500)
 
 @app.route('/analyze', methods=['POST'])
 def analyze():
@@ -601,36 +461,17 @@ def analyze():
     if 'image' not in request.files:
         return jsonify({"error": "Rasm yuklanmadi"}), 400
     try:
-        file = request.files['image']
-        image = Image.open(io.BytesIO(file.read())).convert("RGB")
+        image = Image.open(io.BytesIO(request.files['image'].read())).convert("RGB")
         image.thumbnail((800, 800))
     except Exception as e:
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
-    uz_tz = timezone(timedelta(hours=5))
-    now_uz = datetime.now(uz_tz).strftime("%H:%M UZB")
-    prompt = (
-        f"Sen XM (XM Trading) platformasida ishlovchi professional snayper treyderisan. Hozirgi Toshkent vaqti: {now_uz}.\n"
-        "DIQQAT — XM ILOVASI QOIDASI: XM grafigidagi '1H' yoki '1D' tugmasi shamcha taymfreymi EMAS, umumiy ko'rish oralig'idir. "
-        "Haqiqiy shamcha taymfreymni (M1, M5, M15, M30) grafik eng pastidagi soatlar orasidagi shamchalar sonidan aniqla! "
-        "Pastdagi qizil (SOTISH) va yashil (XARID) tugmalardagi narx farqidan (SPRED) ham hisobga ol. "
-        "Agar narx koridorda (fletda) turgan bo'lsa 'KUTISH' deb yoz, LEKIN baribir qachon (soat nechada UZB) signal pishishini hamda tepaga (BUY) yoki pastga (SELL) yorib chiqsa necha PIPS yurishini aniq hisoblab ber!\n\n"
-        "Javobni ortiqcha jadvallarsiz, sof O'zbek tilida shu tartibda ber:\n"
-        "AKTIV VA HAQIQIY TAYMFREYM: [M1 / M5 / M15 / M30]\n"
-        "XM SPRED VA NARX HOLATI: [Bid/Ask farqi]\n"
-        "ANIQ SIGNAL: [BUY ↑ / SELL ↓ / KUTISH]\n"
-        "SIGNAL KELISH VAQTI (UZB SOATI): [Taxminan soat nechada daraja buzilishi va kirish soati]\n"
-        "BALANDGA (BUY) YURISH SALOHIYATI: [Qaysi narxdan yuqorida necha +PIPS yurishi va TP narxi]\n"
-        "PASTGA (SELL) YURISH SALOHIYATI: [Qaysi narxdan pastda necha +PIPS tushishi va TP narxi]\n"
-        "KIRISH / STOP LOSS / TAKE PROFIT: [Aniq narxlar]\n"
-        "QISQA IZOH:"
-    )
+    now_uz = datetime.now(timezone(timedelta(hours=5))).strftime("%H:%M UZB")
+    prompt = f"XM grafigini ({now_uz}) snayper treyder sifatida tahlil qil. Haqiqiy taymfreym, spred, aniq signal (BUY/SELL/KUTISH), signal kelish soati, tepaga va pastga pips salohiyati hamda Kirish/SL/TP narxlarini O'zbek tilida yoz."
     text, err = ask_gemini((prompt, image))
     del image
     gc.collect()
-    if text:
-        return jsonify({"result": text})
-    return jsonify({"error": f"AI xatosi: {err}"}), 500
+    return jsonify({"result": text}) if text else (jsonify({"error": f"AI xatosi: {err}"}), 500)
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
-    app.run(host='0.0.0.0', port=port)
+    app.run(host="0.0.0.0", port=port)
