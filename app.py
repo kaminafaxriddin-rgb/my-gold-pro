@@ -2,8 +2,8 @@ import os
 import io
 import gc
 import time
-import urllib.request
 import json
+import urllib.request
 from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, render_template, request, jsonify, send_file
@@ -18,7 +18,6 @@ except Exception:
     HAS_TV = False
 
 app = Flask(__name__)
-
 API_KEY = os.environ.get("GEMINI_API_KEY")
 TG_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 TG_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
@@ -29,32 +28,28 @@ NEWS_CACHE = {"timestamp": 0, "alert": ""}
 TRADER_TIMERS = {}
 SIGNAL_TIMERS = {}
 
+def fetch_json(url, timeout=4):
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
 def get_high_impact_news_uz():
     now_ts = time.time()
     if now_ts - NEWS_CACHE["timestamp"] < 600 and NEWS_CACHE["alert"] != "":
         return NEWS_CACHE["alert"]
     try:
-        host = "nfs.faireconomy." + "media"
-        url = f"https://{host}/ff_calendar_thisweek.json"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=4) as r:
-            events = json.loads(r.read().decode())
-            uz_tz = timezone(timedelta(hours=5))
-            now_uz = datetime.now(uz_tz)
-            alerts = []
-            for ev in events:
-                if ev.get("impact") == "High" and ev.get("country") in ["USD", "EUR", "GBP"]:
-                    dt_str = ev.get("date", "")
-                    if dt_str:
-                        ev_dt = datetime.fromisoformat(dt_str).astimezone(uz_tz)
-                        diff_mins = (ev_dt - now_uz).total_seconds() / 60.0
-                        if -20 <= diff_mins <= 60:
-                            t_txt = ev_dt.strftime("%H:%M")
-                            alerts.append(f"⚠️ {t_txt} UZB: {ev.get('country')} - {ev.get('title')}")
-            res = " | ".join(alerts[:2]) if alerts else ""
-            NEWS_CACHE["timestamp"] = now_ts
-            NEWS_CACHE["alert"] = res
-            return res
+        events = fetch_json("https://nfs.faireconomy." + "media/ff_calendar_thisweek.json", 4)
+        uz_tz = timezone(timedelta(hours=5))
+        now_uz = datetime.now(uz_tz)
+        alerts = []
+        for ev in events:
+            if ev.get("impact") == "High" and ev.get("country") in ["USD", "EUR", "GBP"] and ev.get("date"):
+                ev_dt = datetime.fromisoformat(ev["date"]).astimezone(uz_tz)
+                if -20 <= (ev_dt - now_uz).total_seconds() / 60.0 <= 60:
+                    alerts.append(f"⚠️ {ev_dt.strftime('%H:%M')} UZB: {ev['country']} - {ev['title']}")
+        res = " | ".join(alerts[:2]) if alerts else ""
+        NEWS_CACHE.update({"timestamp": now_ts, "alert": res})
+        return res
     except Exception:
         return ""
 
@@ -74,22 +69,16 @@ def get_tv_consensus(yf_sym, tf_min="15"):
     exch, scr, sym = tv_map[yf_sym]
     iv = Interval.INTERVAL_1_HOUR if tf_min == "60" else Interval.INTERVAL_15_MINUTES
     try:
-        handler = TA_Handler(symbol=sym, screener=scr, exchange=exch, interval=iv)
-        analysis = handler.get_analysis()
-        rec = analysis.summary.get("RECOMMENDATION", "NEUTRAL")
-        b_cnt = analysis.summary.get("BUY", 0)
-        s_cnt = analysis.summary.get("SELL", 0)
-        return rec, b_cnt, s_cnt
+        s = TA_Handler(symbol=sym, screener=scr, exchange=exch, interval=iv).get_analysis().summary
+        return s.get("RECOMMENDATION", "NEUTRAL"), s.get("BUY", 0), s.get("SELL", 0)
     except Exception:
         return "NEUTRAL", 0, 0
 
 def is_market_closed_uz(symbol="GC=F"):
     if symbol == "BTC-USD":
         return False, "24/7 Kripto bozor ochiq"
-    uz_tz = timezone(timedelta(hours=5))
-    now = datetime.now(uz_tz)
-    wd = now.weekday()
-    hr = now.hour + now.minute / 60.0
+    now = datetime.now(timezone(timedelta(hours=5)))
+    wd, hr = now.weekday(), now.hour + now.minute / 60.0
     if wd == 4 and hr >= 23.5:
         return True, "Juma kechasi: Bozor yopilmoqda (Spred xavfli)"
     if wd == 5:
@@ -101,38 +90,30 @@ def is_market_closed_uz(symbol="GC=F"):
     return False, "Bozor ochiq"
 
 def get_bank_session(now_uz):
-    wd = now_uz.weekday()
-    hour_uz = now_uz.hour
+    wd, hr = now_uz.weekday(), now_uz.hour
     news_txt = get_high_impact_news_uz()
     if news_txt:
         return f"🚨 YANGILIK XAVFI: {news_txt}"
-    if wd == 5 or (wd == 6) or (wd == 4 and hour_uz >= 23) or (wd == 0 and hour_uz < 3):
+    if wd in [5, 6] or (wd == 4 and hr >= 23) or (wd == 0 and hr < 3):
         return "🛌 DAM OLISH KUNI (Faqat Kripto 24/7 ochiq)"
-    if 3 <= hour_uz < 5:
+    if 3 <= hr < 5:
         return "🇦🇺 SIDNEY BIRJASI (ASX / RBA banklari)"
-    elif 5 <= hour_uz < 12:
+    if 5 <= hr < 12:
         return "🇯🇵 TOKIO BIRJASI (TSE / Yaponiya Banki BoJ)"
-    elif 12 <= hour_uz < 13:
+    if 12 <= hr < 13:
         return "🇩🇪 FRANKFURT BIRJASI (FSE / Yevropa banklari)"
-    elif 13 <= hour_uz < 17:
+    if 13 <= hr < 17:
         return "🇬🇧 LONDON BIRJASI (LSE / Angliya Banki BoE)"
-    elif 17 <= hour_uz < 23:
+    if 17 <= hr < 23:
         return "🏛️ LONDON + NYU-YORK (FED va LSE yirik banklari)"
-    else:
-        return "🇺🇸 NYU-YORK BIRJASI (CME / NASDAQ / FED)"
+    return "🇺🇸 NYU-YORK BIRJASI (CME / NASDAQ / FED)"
 
 def get_crypto_top_traders():
     try:
-        host = "api.bybit." + "com"
-        url = f"https://{host}/v5/market/account-ratio?category=linear&symbol=BTCUSDT&period=15min&limit=1"
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=3) as r:
-            d = json.loads(r.read().decode())
-            lst = d.get("result", {}).get("list", [])
-            if lst:
-                buy_r = round(float(lst[0]["buyRatio"]) * 100)
-                sell_r = round(float(lst[0]["sellRatio"]) * 100)
-                return buy_r, sell_r
+        url = "https://api.bybit." + "com/v5/market/account-ratio?category=linear&symbol=BTCUSDT&period=15min&limit=1"
+        lst = fetch_json(url, 3).get("result", {}).get("list", [])
+        if lst:
+            return round(float(lst[0]["buyRatio"]) * 100), round(float(lst[0]["sellRatio"]) * 100)
     except Exception:
         pass
     return None, None
@@ -141,33 +122,14 @@ def get_live_xm_spot(yf_sym):
     try:
         if yf_sym == "BTC-USD":
             try:
-                cb_host = "api.coinbase." + "com"
-                url = f"https://{cb_host}/v2/prices/BTC-USD/spot"
-                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-                with urllib.request.urlopen(req, timeout=3) as r:
-                    d = json.loads(r.read().decode())
-                    return float(d["data"]["amount"])
+                return float(fetch_json("https://api.coinbase." + "com/v2/prices/BTC-USD/spot", 3)["data"]["amount"])
             except Exception:
-                by_host = "api.bybit." + "com"
-                url = f"https://{by_host}/v5/market/tickers?category=spot&symbol=BTCUSDT"
-                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-                with urllib.request.urlopen(req, timeout=3) as r:
-                    d = json.loads(r.read().decode())
-                    return float(d["result"]["list"][0]["lastPrice"])
-
-        sq_map = {
-            "GC=F": "XAU/USD",
-            "EURUSD=X": "EUR/USD",
-            "GBPUSD=X": "GBP/USD",
-            "GBPJPY=X": "GBP/JPY"
-        }
+                url = "https://api.bybit." + "com/v5/market/tickers?category=spot&symbol=BTCUSDT"
+                return float(fetch_json(url, 3)["result"]["list"][0]["lastPrice"])
+        sq_map = {"GC=F": "XAU/USD", "EURUSD=X": "EUR/USD", "GBPUSD=X": "GBP/USD", "GBPJPY=X": "GBP/JPY"}
         if yf_sym in sq_map:
-            sq_host = "forex-data-feed." + "swissquote.com"
-            url = f"https://{sq_host}/public-quotes/bboquotes/instrument/{sq_map[yf_sym]}"
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req, timeout=4) as r:
-                d = json.loads(r.read().decode())
-                return float(d[0]["spreadProfilePrices"][0]["bid"])
+            url = "https://forex-data-feed." + f"https://swissquote.com{sq_map[yf_sym]}"
+            return float(fetch_json(url, 4)[0]["spreadProfilePrices"][0]["bid"])
     except Exception:
         pass
     return None
@@ -175,50 +137,37 @@ def get_live_xm_spot(yf_sym):
 def ask_gemini(contents):
     if not client:
         return None, "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"
-    fallback = ["gemini-2.5-flash", "gemini-2.0-flash"]
     last_err = "Model topilmadi"
-    for m in fallback:
+    for m in ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.0-flash", "gemini-2.5-flash"]:
         try:
-            response = client.models.generate_content(model=m, contents=contents)
-            if response and response.text:
-                return response.text, None
+            resp = client.models.generate_content(model=m, contents=contents)
+            if resp and resp.text:
+                return resp.text, None
         except Exception as e:
             last_err = f"[{m}]: {str(e)}"
     return None, last_err
 
 def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F"):
-    host = "query1.finance." + "yahoo.com"
-    url = f"https://{host}/v8/finance/chart/{symbol}?interval={interval}&range={rng}"
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        raw = json.loads(resp.read().decode())
-        res = raw["chart"]["result"][0]
-        ts = res["timestamp"]
-        quote = res["indicators"]["quote"][0]
-        candles = []
-        for i in range(len(ts)):
-            if quote["close"][i] is not None:
-                candles.append([
-                    ts[i],
-                    float(quote["open"][i]),
-                    float(quote["high"][i]),
-                    float(quote["low"][i]),
-                    float(quote["close"][i]),
-                    float(quote["volume"][i] or 100)
-                ])
-        candles = candles[-180:]
-        if spot_price and len(candles) > 0 and candles[-1][4] > 0:
-            ratio = spot_price / candles[-1][4]
-            for c in candles:
-                c[1] *= ratio
-                c[2] *= ratio
-                c[3] *= ratio
-                c[4] *= ratio
-        return candles
+    url = "https://query1.finance." + f"https://yahoo.com{symbol}?interval={interval}&range={rng}"
+    raw = fetch_json(url, 8)
+    res = raw["chart"]["result"][0]
+    ts, q = res["timestamp"], res["indicators"]["quote"][0]
+    candles = []
+    for i in range(len(ts)):
+        if q["close"][i] is not None:
+            candles.append([ts[i], float(q["open"][i]), float(q["high"][i]), float(q["low"][i]), float(q["close"][i]), float(q["volume"][i] or 100)])
+    candles = candles[-180:]
+    if spot_price and candles and candles[-1][4] > 0:
+        ratio = spot_price / candles[-1][4]
+        for c in candles:
+            c[1] *= ratio
+            c[2] *= ratio
+            c[3] *= ratio
+            c[4] *= ratio
+    return candles
 
 def ema_val(data, p):
-    k = 2.0 / (p + 1)
-    e = data[0]
+    k, e = 2.0 / (p + 1), data[0]
     for x in data[1:]:
         e = x * k + e * (1 - k)
     return e
@@ -234,14 +183,13 @@ def rsi_val(data, p=14):
     return 100.0 if l == 0 else 100.0 - (100.0 / (1.0 + (g / p) / (l / p)))
 
 XM_ASSETS = [
-    {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "pip_usd": 1.0, "tp_pips": 350, "dur": 60},
-    {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 500, "dur": 60},
-    {"xm": "EURUSD#", "yf": "EURUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "tp_pips": 120, "dur": 60},
-    {"xm": "GBPUSD#", "yf": "GBPUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "tp_pips": 150, "dur": 60},
-    {"xm": "GBPJPY#", "yf": "GBPJPY=X", "pip": 0.01, "dec": 3, "pip_usd": 6.8, "tp_pips": 180, "dur": 60},
-    {"xm": "US100# (Nasdaq)", "yf": "NQ=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 350, "dur": 45}
+    {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "pip_usd": 1.0, "dur": 60},
+    {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "dur": 60},
+    {"xm": "EURUSD#", "yf": "EURUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "dur": 60},
+    {"xm": "GBPUSD#", "yf": "GBPUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "dur": 60},
+    {"xm": "GBPJPY#", "yf": "GBPJPY=X", "pip": 0.01, "dec": 3, "pip_usd": 6.8, "dur": 60},
+    {"xm": "US100# (Nasdaq)", "yf": "NQ=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "dur": 45}
 ]
-
 def evaluate_asset_strict(item):
     try:
         sym = item["yf"]
@@ -253,13 +201,10 @@ def evaluate_asset_strict(item):
         if len(c_m15) < 50 or len(c_h1) < 50 or len(c_m5) < 3:
             return None
 
-        uz_tz = timezone(timedelta(hours=5))
-        now_uz = datetime.now(uz_tz)
+        now_uz = datetime.now(timezone(timedelta(hours=5)))
         session_name = get_bank_session(now_uz)
         news_warning = get_high_impact_news_uz()
-
-        tv_rec_15, tv_b15, tv_s15 = get_tv_consensus(sym, "15")
-        tv_rec_60, tv_b60, tv_s60 = get_tv_consensus(sym, "60") if sym in ["GC=F", "BTC-USD"] else (tv_rec_15, tv_b15, tv_s15)
+        tv_rec_15, _, _ = get_tv_consensus(sym, "15")
 
         live_m5_up = c_m5[-1][4] >= c_m5[-1][1]
         live_m5_dn = c_m5[-1][4] <= c_m5[-1][1]
@@ -267,31 +212,26 @@ def evaluate_asset_strict(item):
         live_m15_dn = c_m15[-1][4] <= c_m15[-1][1]
 
         h1_closed = c_h1[:-1]
-        h1_closes = [c[4] for c in h1_closed]
-        h1_opens = [c[1] for c in h1_closed]
-        h1_highs = [c[2] for c in h1_closed]
-        h1_lows = [c[3] for c in h1_closed]
-        h1_vols = [c[5] for c in h1_closed]
+        h1_c = [c[4] for c in h1_closed]
+        h1_o = [c[1] for c in h1_closed]
+        h1_h = [c[2] for c in h1_closed]
+        h1_l = [c[3] for c in h1_closed]
+        h1_v = [c[5] for c in h1_closed]
 
         c_h4 = [h1_closed[i:i+4][-1][4] for i in range(0, len(h1_closed) - 3, 4)]
-        h4_e20 = ema_val(c_h4[-20:], 20) if len(c_h4) >= 20 else h1_closes[-1]
+        h4_e20 = ema_val(c_h4[-20:], 20) if len(c_h4) >= 20 else h1_c[-1]
         h4_up = c_h4[-1] > h4_e20
         h4_dn = c_h4[-1] < h4_e20
 
-        h1_e20 = ema_val(h1_closes[-40:], 20)
-        h1_e50 = ema_val(h1_closes[-60:], 50)
-        h1_e200 = ema_val(h1_closes[-150:], 200) if len(h1_closes) >= 150 else h1_e50
-        h1_rsi = rsi_val(h1_closes, 14)
-        h1_buy = (h1_closes[-1] > h1_e20) and (48 < h1_rsi < 76)
-        h1_sell = (h1_closes[-1] < h1_e20) and (24 < h1_rsi < 52)
+        h1_e20 = ema_val(h1_c[-40:], 20)
+        h1_e50 = ema_val(h1_c[-60:], 50)
+        h1_e200 = ema_val(h1_c[-150:], 200) if len(h1_c) >= 150 else h1_e50
+        h1_rsi = rsi_val(h1_c, 14)
+        h1_buy = (h1_c[-1] > h1_e20) and (48 < h1_rsi < 76)
+        h1_sell = (h1_c[-1] < h1_e20) and (24 < h1_rsi < 52)
 
-        real_vols = [v for v in h1_vols[-25:] if v > 100]
-        if len(real_vols) >= 5:
-            last_real_vol = real_vols[-1]
-            avg_vol = sum(real_vols[:-1]) / len(real_vols[:-1])
-            vol_ratio = (last_real_vol / avg_vol) if avg_vol > 0 else 1.2
-        else:
-            vol_ratio = 1.2
+        real_vols = [v for v in h1_v[-25:] if v > 100]
+        vol_ratio = (real_vols[-1] / (sum(real_vols[:-1]) / len(real_vols[:-1]))) if len(real_vols) >= 5 else 1.2
 
         m15_closed = c_m15[:-1]
         closes = [c[4] for c in m15_closed]
@@ -313,7 +253,6 @@ def evaluate_asset_strict(item):
         dec = item["dec"]
         pip_size = item["pip"]
         atr = sum(highs[i] - lows[i] for i in range(-14, 0)) / 14.0
-
         fast_pips = max(100, min(200, int((atr * 1.8) / pip_size)))
         trend_pips = max(300, min(550, int((atr * 3.8) / pip_size)))
         sl_pips = max(45, int(fast_pips * 0.55))
@@ -322,7 +261,7 @@ def evaluate_asset_strict(item):
         if real_b_buy is not None:
             trader_buy_pct, trader_sell_pct = real_b_buy, real_b_sell
         else:
-            tr_score = 50 + (12 if now_price > h1_e20 else -12) + (10 if h1_e20 > h1_e50 else -10) + (8 if now_price > h1_e200 else -8) + (8 if h4_up else (-8 if h4_dn else 0))
+            tr_score = 50 + (12 if now_price > h1_e20 else -12) + (10 if h1_e20 > h1_e50 else -10) + (8 if now_price > h1_e200 else -8) + (8 if h4_up else (-8 if h4_dn else 0)) + (6 if live_m15_up else (-6 if live_m15_dn else 0))
             trader_buy_pct = max(5, min(95, tr_score))
             trader_sell_pct = 100 - trader_buy_pct
 
@@ -344,21 +283,27 @@ def evaluate_asset_strict(item):
             TRADER_TIMERS[sym] = {"sig": trader_signal, "enter_dt": enter_dt, "exit_dt": exit_dt}
         else:
             enter_dt, exit_dt = t_saved["enter_dt"], t_saved["exit_dt"]
-        tr_warn_dt = exit_dt - timedelta(minutes=5)
         signal = "WAIT"
         menu_type = f"KUTILMOQDA (TV: {tv_rec_15})"
         accuracy = max(buy_pts, sell_pts) * 10
         tp_pips = fast_pips
         dur_mins = item["dur"]
 
-        gb_super_buy = sym in ["GC=F", "BTC-USD"] and not news_warning and h4_up and h1_buy and buy_pts >= 6 and live_m5_up
-        gb_super_sell = sym in ["GC=F", "BTC-USD"] and not news_warning and h4_dn and h1_sell and sell_pts >= 6 and live_m5_dn
+        strong_h1 = (abs(h1_c[-1] - h1_o[-1]) / max(0.00001, h1_h[-1] - h1_l[-1])) >= 0.40
+        gb_buy = sym in ["GC=F", "BTC-USD"] and not news_warning and h4_up and h1_buy and buy_pts >= 6 and live_m5_up
+        gb_sell = sym in ["GC=F", "BTC-USD"] and not news_warning and h4_dn and h1_sell and sell_pts >= 6 and live_m5_dn
+        bank_buy = vol_ratio >= 1.4 and strong_h1 and live_m5_up and h1_c[-1] > h1_o[-1] and now_price > e9 > e20 and buy_pts >= 5
+        bank_sell = vol_ratio >= 1.4 and strong_h1 and live_m5_dn and h1_c[-1] < h1_o[-1] and now_price < e9 < e20 and sell_pts >= 5
 
         if not closed_mkt:
-            if gb_super_buy:
+            if gb_buy:
                 signal, menu_type, accuracy, tp_pips, sl_pips, dur_mins = "BUY", "💎 GOLD+BTC 300+ PIPS SXEMA (SUPER)", min(98, 89 + buy_pts), max(320, trend_pips), 90, 90
-            elif gb_super_sell:
+            elif gb_sell:
                 signal, menu_type, accuracy, tp_pips, sl_pips, dur_mins = "SELL", "💎 GOLD+BTC 300+ PIPS SXEMA (SUPER)", min(98, 89 + sell_pts), max(320, trend_pips), 90, 90
+            elif bank_buy:
+                signal, menu_type, accuracy, tp_pips, dur_mins = "BUY", "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)", min(96, 87 + buy_pts), trend_pips, 45
+            elif bank_sell:
+                signal, menu_type, accuracy, tp_pips, dur_mins = "SELL", "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)", min(96, 87 + sell_pts), trend_pips, 45
             elif buy_pts >= 6 and h1_buy and live_m5_up:
                 signal, menu_type, accuracy, tp_pips, dur_mins = "BUY", "🎯 ULTRA SNAYPER", min(95, 84 + buy_pts), trend_pips, 45
             elif sell_pts >= 6 and h1_sell and live_m5_dn:
@@ -377,19 +322,18 @@ def evaluate_asset_strict(item):
             SIGNAL_TIMERS[sym] = {"sig": signal, "entry_dt": s_entry_dt, "end_dt": s_end_dt}
         else:
             s_entry_dt, s_end_dt = s_saved["entry_dt"], s_saved["end_dt"]
-        warn_dt = s_end_dt - timedelta(minutes=5)
 
         return {
             "name": item["xm"], "yf": sym, "closed": closed_mkt, "close_reason": close_reason,
             "signal": signal, "menu_type": menu_type, "accuracy": 0 if closed_mkt else accuracy,
-            "session": session_name, "vol_ratio": round(vol_ratio, 1), "bank_active": gb_super_buy or gb_super_sell,
+            "session": session_name, "vol_ratio": round(vol_ratio, 1), "bank_active": bank_buy or bank_sell or gb_buy or gb_sell,
             "price": round(now_price, dec), "tp": tp_price, "sl": sl_price,
             "tp_pips": tp_pips, "sl_pips": sl_pips, "fast_pips": fast_pips, "trend_pips": trend_pips,
             "pip_size": pip_size, "pip_usd": item["pip_usd"], "dec": dec, "dur_mins": dur_mins,
-            "entry_hour": s_entry_dt.strftime("%H:%M"), "end_hour": s_end_dt.strftime("%H:%M"), "warn_hour": warn_dt.strftime("%H:%M"),
+            "entry_hour": s_entry_dt.strftime("%H:%M"), "end_hour": s_end_dt.strftime("%H:%M"), "warn_hour": (s_end_dt - timedelta(minutes=5)).strftime("%H:%M"),
             "trader_signal": trader_signal, "trader_status": trader_status,
             "trader_buy_pct": trader_buy_pct, "trader_sell_pct": trader_sell_pct, "trader_dur": trader_dur,
-            "trader_enter_hour": enter_dt.strftime("%H:%M"), "trader_exit_hour": exit_dt.strftime("%H:%M"), "trader_warn_hour": tr_warn_dt.strftime("%H:%M")
+            "trader_enter_hour": enter_dt.strftime("%H:%M"), "trader_exit_hour": exit_dt.strftime("%H:%M"), "trader_warn_hour": (exit_dt - timedelta(minutes=5)).strftime("%H:%M")
         }
     except Exception:
         return None
@@ -399,9 +343,8 @@ def index():
 
 @app.route('/speak')
 def speak():
-    text = request.args.get("text", "Сигнал готов")
     try:
-        tts = gTTS(text=text, lang='ru')
+        tts = gTTS(text=request.args.get("text", "Сигнал готов"), lang='ru')
         fp = io.BytesIO()
         tts.write_to_fp(fp)
         fp.seek(0)
@@ -414,11 +357,8 @@ def send_tg():
     if not TG_TOKEN or not TG_CHAT_ID:
         return jsonify({"ok": False})
     try:
-        msg = request.json.get("text", "")
-        tg_host = "api.telegram." + "org"
-        url = f"https://{tg_host}/bot{TG_TOKEN}/sendMessage"
-        data = json.dumps({"chat_id": TG_CHAT_ID, "text": msg}).encode("utf-8")
-        req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
+        data = json.dumps({"chat_id": TG_CHAT_ID, "text": request.json.get("text", "")}).encode("utf-8")
+        req = urllib.request.Request("https://api.telegram." + f"org/bot{TG_TOKEN}/sendMessage", data=data, headers={'Content-Type': 'application/json'})
         urllib.request.urlopen(req, timeout=5)
         return jsonify({"ok": True})
     except Exception:
@@ -426,30 +366,26 @@ def send_tg():
 
 @app.route('/signals_all')
 def signals_all():
-    now_ts = time.time()
-    uz_tz = timezone(timedelta(hours=5))
-    now_uz = datetime.now(uz_tz)
+    now_ts, now_uz = time.time(), datetime.now(timezone(timedelta(hours=5)))
     if now_ts - CACHE_DATA["timestamp"] < 25 and CACHE_DATA["assets"]:
         valid = CACHE_DATA["assets"]
     else:
         with ThreadPoolExecutor(max_workers=3) as ex:
-            results = list(ex.map(evaluate_asset_strict, XM_ASSETS))
-        valid = [r for r in results if r is not None]
+            valid = [r for r in ex.map(evaluate_asset_strict, XM_ASSETS) if r is not None]
         valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["accuracy"]))
         if valid:
-            CACHE_DATA["timestamp"] = now_ts
-            CACHE_DATA["assets"] = valid
+            CACHE_DATA.update({"timestamp": now_ts, "assets": valid})
         gc.collect()
     return jsonify({"assets": valid, "server_time": now_uz.strftime("%H:%M:%S"), "session": get_bank_session(now_uz)})
 
 @app.route('/ai_advisor')
 def ai_advisor():
     if not client:
-        return jsonify({"error": "GEMINI_API_KEY kiritilmagan!"}), 500
+        return jsonify({"error": "Render Environment bo'limida GEMINI_API_KEY kiritilmagan!"}), 500
     assets = CACHE_DATA["assets"] or [r for r in ThreadPoolExecutor(max_workers=3).map(evaluate_asset_strict, XM_ASSETS) if r is not None]
     now_str = datetime.now(timezone(timedelta(hours=5))).strftime("%Y-%m-%d %H:%M UZB")
-    summary = "\n".join([f"- {a['name']}: {a['menu_type']}, Signal={a['signal']}, Aniqlik={a['accuracy']}%, Narx={a['price']}, TP={a['tp']}, SL={a['sl']}" for a in assets])
-    prompt = f"Sen XM treyderlarining AI maslahatchisisan ({now_str}). Ma'lumotlar:\n{summary}\nO'zbek tilida jadvallarsiz to'liq tahlil, kirish/chiqish soatlari va $100 balans uchun lot rejasini yoz."
+    summary = "\n".join([f"- {a['name']}: Menyu={a['menu_type']}, Signal={a['signal']}, Aniqlik={a['accuracy']}%, TopTreyder={a['trader_status']} (Kirish={a['trader_enter_hour']}, Chiqish={a['trader_exit_hour']}), Narx={a['price']}, TP={a['tp']} (+{a['tp_pips']}p), SL={a['sl']} (-{a['sl_pips']}p), Holat={a['close_reason']}" for a in assets])
+    prompt = f"Sen yirik banklar va XM treyderlarining AI maslahatchisisan ({now_str}). Jonli ma'lumotlar:\n{summary}\nJadvallarsiz, sof O'zbek tilida: 1) GOLD va BITCOIN 300+ PIPS holati; 2) Tayyor signallar (Kirish/SL/TP va kirish-chiqish soatlari); 3) $100 balans uchun XM lot va xavfsizlik rejasini yoz."
     text, err = ask_gemini((prompt,))
     gc.collect()
     return jsonify({"advice": text}) if text else (jsonify({"error": f"AI xatosi: {err}"}), 500)
@@ -466,12 +402,11 @@ def analyze():
     except Exception as e:
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
     now_uz = datetime.now(timezone(timedelta(hours=5))).strftime("%H:%M UZB")
-    prompt = f"XM grafigini ({now_uz}) snayper treyder sifatida tahlil qil. Haqiqiy taymfreym, spred, aniq signal (BUY/SELL/KUTISH), signal kelish soati, tepaga va pastga pips salohiyati hamda Kirish/SL/TP narxlarini O'zbek tilida yoz."
+    prompt = f"Sen XM (XM Trading) snayper treyderisan ({now_uz}). XM grafigidagi '1H'/'1D' ko'rish oralig'i ekanini hisobga olib haqiqiy shamcha taymfreymni (M1/M5/M15/M30), Bid/Ask spredni, aniq signalni (BUY/SELL/KUTISH), signal kelish soatini (UZB), tepaga va pastga pips salohiyatini hamda Kirish/SL/TP narxlarini jadvallarsiz sof O'zbek tilida yoz."
     text, err = ask_gemini((prompt, image))
     del image
     gc.collect()
     return jsonify({"result": text}) if text else (jsonify({"error": f"AI xatosi: {err}"}), 500)
 
 if __name__ == '__main__':
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
