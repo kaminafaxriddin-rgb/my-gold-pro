@@ -110,9 +110,18 @@ def get_live_xm_spot(yf_sym):
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    fallback = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]
+    models_to_try = []
+    try:
+        for m in client.models.list():
+            name = m.name.replace("models/", "")
+            if "gemini" in name and not any(x in name for x in ["embedding", "tts", "audio", "imagen", "veo", "aqa"]):
+                models_to_try.append(name)
+    except Exception:
+        pass
+    fallback = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    all_candidates = list(dict.fromkeys(fallback + models_to_try))
     last_err = "Model topilmadi"
-    for m in fallback:
+    for m in all_candidates:
         try:
             response = client.models.generate_content(model=m, contents=contents)
             if response and response.text:
@@ -260,7 +269,6 @@ def evaluate_asset_strict(item):
         fast_pips = max(100, min(200, int((atr * 1.8) / pip_size)))
         trend_pips = max(300, min(550, int((atr * 3.5) / pip_size)))
         sl_pips = max(40, int(fast_pips * 0.55))
-
         real_b_buy, real_b_sell = get_binance_top_traders() if sym == "BTC-USD" else (None, None)
 
         if real_b_buy is not None:
