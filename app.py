@@ -110,18 +110,9 @@ def get_live_xm_spot(yf_sym):
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    models_to_try = []
-    try:
-        for m in client.models.list():
-            name = m.name.replace("models/", "")
-            if "gemini" in name and not any(x in name for x in ["embedding", "tts", "audio", "imagen", "veo", "aqa"]):
-                models_to_try.append(name)
-    except Exception:
-        pass
-    fallback = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
-    all_candidates = list(dict.fromkeys(fallback + models_to_try))
+    fallback = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
     last_err = "Model topilmadi"
-    for m in all_candidates:
+    for m in fallback:
         try:
             response = client.models.generate_content(model=m, contents=contents)
             if response and response.text:
