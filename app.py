@@ -140,7 +140,6 @@ def get_binance_top_traders():
         pass
     return None, None
 def get_binance_open_interest():
-    """Binance Futures BTCUSDT Open Interest (kitlar hajmi) o'sishini tekshiradi"""
     try:
         host = "fapi.binance." + "com"
         url = f"https://{host}/futures/data/openInterestHist?symbol=BTCUSDT&period=15m&limit=2"
@@ -195,14 +194,14 @@ def get_live_xm_spot(yf_sym):
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    fallback = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"]
+    fallback = ["gemini-3.8-flash", "gemini-3.5-flash"]
     last_err = "Model topilmadi"
     for m in fallback:
         try:
             response = client.models.generate_content(
                 model=m,
                 contents=contents,
-                config={"http_options": {"timeout": 15000}}
+                config={"http_options": {"timeout": 20000}}
             )
             if response and response.text:
                 return response.text, None
@@ -421,7 +420,6 @@ def evaluate_asset_strict(item):
         tv_strong_buy = ("BUY" in tv_rec_15) and ("BUY" in tv_rec_60) and (tv_b15 >= 14)
         tv_strong_sell = ("SELL" in tv_rec_15) and ("SELL" in tv_rec_60) and (tv_s15 >= 14)
 
-        # ALOHIDA 5 BLOKLI KOMPYUTER SXEMASI: FAQAT GOLD VA BITCOIN (300+ PIPS)
         gb_super_buy = (
             sym in ["GC=F", "BTC-USD"]
             and not news_warning
