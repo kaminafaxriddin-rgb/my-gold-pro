@@ -189,7 +189,7 @@ def get_live_xm_spot(yf_sym):
 def ask_gemini(contents):
     if not client:
         return None, "GEMINI_API_KEY kiritilmagan!"
-    fallback = ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    fallback = ["gemini-3.8-flash", "gemini-3.5-flash"]
     last_err = "Model topilmadi"
     for m in fallback:
         try:
