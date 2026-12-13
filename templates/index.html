@@ -31,6 +31,7 @@ body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0
 
 .filter-bar{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;}
 .f-btn{background:#181a20;color:#eaecef;border:1px solid #2b3139;padding:10px 6px;border-radius:8px;font-weight:bold;font-size:11px;cursor:pointer;text-align:center;}
+.f-btn.super-gb{grid-column:span 2;border-color:#f0b90b;color:#f0b90b;font-size:12px;}
 .f-btn.active{background:#f0b90b;color:#000;border-color:#f0b90b;}
 .f-btn.has-sig{animation:slowGreen 3.5s ease-in-out infinite;border-color:#0ecb81 !important;color:#fff !important;}
 .f-btn.has-sig-gold{animation:slowGold 3.5s ease-in-out infinite;border-color:#f0b90b !important;color:#fff !important;}
@@ -84,7 +85,6 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <button id="soundBtn" class="sound-btn" onclick="toggleSound()">🔇 OVOZNI YOQISH</button>
 </div>
 
-<!-- TEPADA KATTA SEKIN YONIB-O'CHUVCHI SIGNAL EKRANCHASI -->
 <div id="topAlertScreen" class="top-alert-screen">
   <div id="topAlertBody"></div>
   <div class="alert-actions">
@@ -98,15 +98,14 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <div class="top-card"><small>TOSHKENT VAQTI / TAYYOR SIGNAL</small><b id="ready-count" style="color:#0ecb81;font-size:12px;">Tekshirilmoqda...</b></div>
 </div>
 
-<!-- YUQORI FILTR MENYULARI (QAYSI MENYUDA SIGNAL BORLIGI YONIB KO'RINADI) -->
 <div class="filter-bar">
+  <button id="f-GOLDBTC" class="f-btn super-gb" onclick="setFilter('GOLDBTC',this)">💎 GOLD + BTC (300+ PIPS KOMPYUTER SXEMASI) <span id="cnt-GOLDBTC"></span></button>
   <button id="f-ALL" class="f-btn active" onclick="setFilter('ALL',this)">📡 BARCHA SIGNALLAR <span id="cnt-ALL"></span></button>
   <button id="f-BANK" class="f-btn" onclick="setFilter('BANK',this)">🏦 BANKLAR IMPULSI <span id="cnt-BANK"></span></button>
   <button id="f-ULTRA" class="f-btn" onclick="setFilter('ULTRA',this)">🎯 ULTRA SNAYPER <span id="cnt-ULTRA"></span></button>
   <button id="f-FAST" class="f-btn" onclick="setFilter('FAST',this)">⚡ TEZKOR (100-200) <span id="cnt-FAST"></span></button>
 </div>
 
-<!-- 6 TA ASOSIY BO'LIM MENYUSI -->
 <div class="tabs">
   <button id="t-signals" class="tab-btn active" onclick="openTab('tab-signals',this)">🔥 SIGNALLAR <span id="tb-sig"></span></button>
   <button id="t-traders" class="tab-btn" onclick="openTab('tab-traders',this)">🐋 TOP TREYDERLAR <span id="tb-trd"></span></button>
@@ -116,7 +115,6 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <button id="t-chart" class="tab-btn" onclick="openTab('tab-chart',this)">📈 GRAFIK</button>
 </div>
 
-<!-- 1-BO'LIM: SIGNALLAR -->
 <div id="tab-signals" class="tab-content active">
   <div class="box" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
     <div>
@@ -133,7 +131,6 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   </div>
 </div>
 
-<!-- 2-BO'LIM: KATTA TREND & DUNYONING ENG KUCHLI TREYDERLARI -->
 <div id="tab-traders" class="tab-content">
   <div class="box" style="border-color:#f0b90b;">
     <h3 style="margin:0 0 4px 0;color:#f0b90b;font-size:14px;">🐋 DUNYONING ENG KUCHLI TREYDERLARI & KATTA TREND</h3>
@@ -142,17 +139,15 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   <div id="traders-container"></div>
 </div>
 
-<!-- 3-BO'LIM: AI TAHLIL -->
 <div id="tab-ai" class="tab-content">
   <div class="box">
     <h3 style="margin-top:0;color:#0ecb81;font-size:15px;">🤖 AI YORDAMCHI (TO'LIQ YOZMA TAHLIL)</h3>
-    <p style="font-size:12px;color:#848e9c;margin-top:0;">Barcha 10 ta aktiv, Top Treyderlar %, Bank sessiyalari va kirish-chiqish soatlarini yozma tushuntirib beradi.</p>
+    <p style="font-size:12px;color:#848e9c;margin-top:0;">Barcha 10 ta aktiv, GOLD+BTC 300+ PIPS Sxema, Top Treyderlar % va kirish-chiqish soatlarini yozma tushuntirib beradi.</p>
     <button id="aiBtn" class="btn-ai" onclick="runAiAdvisor()">🧠 TO'LIQ AI TAHLILNI OLISH</button>
     <div id="aiAdviceBox"></div>
   </div>
 </div>
 
-<!-- 4-BO'LIM: SKRINSHOT TAHLILI -->
 <div id="tab-screen" class="tab-content">
   <div class="box">
     <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">📷 MT5 / XM SKRINSHOTDAN ANIQ SIGNAL</h3>
@@ -163,7 +158,6 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   </div>
 </div>
 
-<!-- 5-BO'LIM: SIGNALLAR TARIXI -->
 <div id="tab-history" class="tab-content">
   <div class="box">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -180,18 +174,17 @@ input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e1
   </div>
 </div>
 
-<!-- 6-BO'LIM: GRAFIK -->
 <div id="tab-chart" class="tab-content">
   <div class="box" style="padding:4px;"><div id="tv_chart" style="height:360px;width:100%;"></div></div>
 </div>
 
-<!-- PASTDA KATTA SAVDO TUGASH EKRANCHASI (5 DAQIQA OLDIN SEKIN YONIB-O'CHADI) -->
 <div id="bottomEndScreen" class="bottom-end-screen">
   <div id="bottomEndBody"></div>
   <div class="alert-actions">
     <button class="btn-close-alert" style="width:100%;" onclick="closeActiveTrade()">✅ BITIMNI YOPDIM (TARIXGA SAQLASH)</button>
   </div>
 </div>
+
 <script>
 const tvScript=document.createElement('script');
 tvScript.src=atob("aHR0cHM6Ly9zMy50cmFkaW5ndmlldy5jb20vdHYuanM=");
@@ -211,7 +204,7 @@ currentAudio.play().catch(()=>{});
 function toggleSound(){
 soundOn=!soundOn;
 const b=document.getElementById('soundBtn');
-if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Голосовое оповещение включено. Снайпер и топ трейдеры активны.");}
+if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Голосовое оповещение включено. Снайпер и схема Золото Биткоин 300 пипс активны.");}
 else{b.innerText="🔇 OVOZNI YOQISH";b.classList.remove('on');if(currentAudio)currentAudio.pause();}
 }
 
@@ -308,6 +301,7 @@ if(latestAlertSignal.isTrader)startTraderTrack(latestAlertSignal.asset.name);
 else startTradeFromAsset(latestAlertSignal.asset.name);
 dismissTopAlert();
 }
+
 function startTradeFromAsset(name){
 const asset=allAssets.find(x=>x.name===name);
 if(!asset||asset.signal==="WAIT")return;
@@ -371,12 +365,14 @@ speakText("Внимание! До закрытия сделки по "+myActiveT
 setInterval(checkActiveTradeTimer,5000);
 
 function updateMenuIndicators(){
+const gbSigs=allAssets.filter(x=>x.signal!=="WAIT"&&(x.yf==="GC=F"||x.yf==="BTC-USD")&&x.tp_pips>=300);
 const allSigs=allAssets.filter(x=>x.signal!=="WAIT");
 const bankSigs=allAssets.filter(x=>x.signal!=="WAIT"&&x.menu_type.indexOf("BANK")!==-1);
 const ultraSigs=allAssets.filter(x=>x.signal!=="WAIT"&&x.accuracy>=85);
 const fastSigs=allAssets.filter(x=>x.signal!=="WAIT");
 const trdSigs=allAssets.filter(x=>x.trader_signal==="BUY"||x.trader_signal==="SELL");
 
+document.getElementById('cnt-GOLDBTC').innerText=gbSigs.length?'('+gbSigs.length+')':'';
 document.getElementById('cnt-ALL').innerText=allSigs.length?'('+allSigs.length+')':'';
 document.getElementById('cnt-BANK').innerText=bankSigs.length?'('+bankSigs.length+')':'';
 document.getElementById('cnt-ULTRA').innerText=ultraSigs.length?'('+ultraSigs.length+')':'';
@@ -384,6 +380,7 @@ document.getElementById('cnt-FAST').innerText=fastSigs.length?'('+fastSigs.lengt
 document.getElementById('tb-sig').innerText=allSigs.length?'('+allSigs.length+')':'';
 document.getElementById('tb-trd').innerText=trdSigs.length?'('+trdSigs.length+')':'';
 
+document.getElementById('f-GOLDBTC').classList.toggle('has-sig-gold',gbSigs.length>0);
 document.getElementById('f-ALL').classList.toggle('has-sig',allSigs.length>0);
 document.getElementById('f-BANK').classList.toggle('has-sig-gold',bankSigs.length>0);
 document.getElementById('f-ULTRA').classList.toggle('has-sig',ultraSigs.length>0);
@@ -417,6 +414,7 @@ return '<div class="asset-card '+cardCls+'">'
 +'</div>'+actBtn+'</div>';
 }).join("");
 }
+
 function renderAssets(){
 const cont=document.getElementById('assets-container');
 if(!allAssets.length)return;
@@ -425,6 +423,7 @@ const rPct=parseFloat(document.getElementById('xm-risk').value)||2;
 const maxRiskUsd=(bal*rPct)/100;
 
 let filtered=allAssets.filter(a=>{
+if(currentFilter==="GOLDBTC")return (a.yf==="GC=F"||a.yf==="BTC-USD");
 if(currentFilter==="BANK")return a.signal!=="WAIT"&&a.menu_type.indexOf("BANK")!==-1;
 if(currentFilter==="ULTRA")return a.accuracy>=85&&a.signal!=="WAIT";
 if(currentFilter==="FAST")return a.signal!=="WAIT";
