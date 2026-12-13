@@ -1,5 +1,6 @@
 import os
 import io
+import gc
 import time
 import urllib.request
 import json
@@ -62,15 +63,11 @@ def get_tv_consensus(yf_sym, tf_min="15"):
         return "NEUTRAL", 0, 0
     tv_map = {
         "GC=F": ("OANDA", "cfd", "XAUUSD"),
-        "SI=F": ("OANDA", "cfd", "XAGUSD"),
-        "CL=F": ("TVC", "cfd", "USOIL"),
+        "BTC-USD": ("BINANCE", "crypto", "BTCUSDT"),
         "EURUSD=X": ("FX_IDC", "forex", "EURUSD"),
         "GBPUSD=X": ("FX_IDC", "forex", "GBPUSD"),
-        "JPY=X": ("FX_IDC", "forex", "USDJPY"),
         "GBPJPY=X": ("FX_IDC", "forex", "GBPJPY"),
-        "YM=F": ("TVC", "cfd", "DJI"),
-        "NQ=F": ("TVC", "cfd", "NDX"),
-        "BTC-USD": ("BINANCE", "crypto", "BTCUSDT")
+        "NQ=F": ("TVC", "cfd", "NDX")
     }
     if yf_sym not in tv_map:
         return "NEUTRAL", 0, 0
@@ -174,10 +171,8 @@ def get_live_xm_spot(yf_sym):
 
         sq_map = {
             "GC=F": "XAU/USD",
-            "SI=F": "XAG/USD",
             "EURUSD=X": "EUR/USD",
             "GBPUSD=X": "GBP/USD",
-            "JPY=X": "USD/JPY",
             "GBPJPY=X": "GBP/JPY"
         }
         if yf_sym in sq_map:
@@ -225,7 +220,7 @@ def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F"):
                     float(quote["close"][i]),
                     float(quote["volume"][i] or 100)
                 ])
-        candles = candles[-220:]
+        candles = candles[-180:]
         if spot_price and len(candles) > 0 and candles[-1][4] > 0:
             ratio = spot_price / candles[-1][4]
             for c in candles:
@@ -255,13 +250,9 @@ def rsi_val(data, p=14):
 XM_ASSETS = [
     {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "pip_usd": 1.0, "tp_pips": 350, "dur": 60},
     {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 500, "dur": 60},
-    {"xm": "SILVER# (XAGUSD)", "yf": "SI=F", "pip": 0.01, "dec": 3, "pip_usd": 5.0, "tp_pips": 120, "dur": 45},
-    {"xm": "OIL# (USOIL)", "yf": "CL=F", "pip": 0.01, "dec": 2, "pip_usd": 1.0, "tp_pips": 150, "dur": 60},
     {"xm": "EURUSD#", "yf": "EURUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "tp_pips": 120, "dur": 60},
     {"xm": "GBPUSD#", "yf": "GBPUSD=X", "pip": 0.0001, "dec": 5, "pip_usd": 10.0, "tp_pips": 150, "dur": 60},
-    {"xm": "USDJPY#", "yf": "JPY=X", "pip": 0.01, "dec": 3, "pip_usd": 6.8, "tp_pips": 130, "dur": 60},
     {"xm": "GBPJPY#", "yf": "GBPJPY=X", "pip": 0.01, "dec": 3, "pip_usd": 6.8, "tp_pips": 180, "dur": 60},
-    {"xm": "US30# (Dow)", "yf": "YM=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 300, "dur": 45},
     {"xm": "US100# (Nasdaq)", "yf": "NQ=F", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "tp_pips": 350, "dur": 45}
 ]
 
@@ -556,16 +547,17 @@ def signals_all():
     uz_tz = timezone(timedelta(hours=5))
     now_uz = datetime.now(uz_tz)
 
-    if now_ts - CACHE_DATA["timestamp"] < 25 and CACHE_DATA["assets"]:
+    if now_ts - CACHE_DATA["timestamp"] < 30 and CACHE_DATA["assets"]:
         valid = CACHE_DATA["assets"]
     else:
-        with ThreadPoolExecutor(max_workers=10) as ex:
+        with ThreadPoolExecutor(max_workers=3) as ex:
             results = list(ex.map(evaluate_asset_strict, XM_ASSETS))
         valid = [r for r in results if r is not None]
         valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["accuracy"]))
         if valid:
             CACHE_DATA["timestamp"] = now_ts
             CACHE_DATA["assets"] = valid
+        gc.collect()
 
     return jsonify({
         "assets": valid,
@@ -580,7 +572,7 @@ def ai_advisor():
     if CACHE_DATA["assets"]:
         assets = CACHE_DATA["assets"]
     else:
-        with ThreadPoolExecutor(max_workers=10) as ex:
+        with ThreadPoolExecutor(max_workers=3) as ex:
             assets = [r for r in ex.map(evaluate_asset_strict, XM_ASSETS) if r is not None]
     uz_tz = timezone(timedelta(hours=5))
     now_str = datetime.now(uz_tz).strftime("%Y-%m-%d %H:%M UZB")
@@ -590,13 +582,14 @@ def ai_advisor():
     ])
     prompt = (
         f"Sen yirik markaziy banklar va XM treyderlarining AI maslahatchisisan. Hozirgi vaqt: {now_str}.\n"
-        f"Quyida 10 ta aktiv, GOLD+BTC 300+ PIPS Sxema va Dunyoning eng kuchli treyderlari (Top Traders %) bo'yicha jonli ma'lumotlar berilgan:\n{summary}\n\n"
+        f"Quyida eng kuchli 6 ta aktiv, GOLD+BTC 300+ PIPS Sxema va Top Treyderlar (%) bo'yicha jonli ma'lumotlar berilgan:\n{summary}\n\n"
         "Vazifang: Hech qanday jadval ishlatmasdan, sof va tushunarli O'zbek tilida TO'LIQ YOZMA TAHLIL ber:\n"
         "1. GOLD VA BITCOIN (300+ PIPS KOMPYUTER SXEMASI): Hozir Gold va Bitcoin'da H4+H1+TradingView tasdig'i qanday holatda.\n"
         "2. ENG ANIQ TAYYOR SIGNALLAR VA KATTA TREND: Qaysi aktivda aniq BUY yoki SELL bor. Har bir tayyor signal uchun: Menyu turi, Kirish narxi, Stop Loss, Take Profit, Kirish soati va Chiqish soatini yoz.\n"
         "3. XM LOT VA XAVFSIZLIK REJASI: $100 balans uchun xavfsiz lot hajmi va Breakeven rejasi."
     )
     text, err = ask_gemini((prompt,))
+    gc.collect()
     if text:
         return jsonify({"advice": text})
     return jsonify({"error": f"AI xatosi: {err}"}), 500
@@ -610,7 +603,7 @@ def analyze():
     try:
         file = request.files['image']
         image = Image.open(io.BytesIO(file.read())).convert("RGB")
-        image.thumbnail((1024, 1024))
+        image.thumbnail((800, 800))
     except Exception as e:
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
     uz_tz = timezone(timedelta(hours=5))
@@ -632,6 +625,8 @@ def analyze():
         "QISQA IZOH:"
     )
     text, err = ask_gemini((prompt, image))
+    del image
+    gc.collect()
     if text:
         return jsonify({"result": text})
     return jsonify({"error": f"AI xatosi: {err}"}), 500
