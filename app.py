@@ -74,6 +74,7 @@ def get_tv_consensus(yf_sym, tf_min="15"):
         return s.get("RECOMMENDATION", "NEUTRAL"), s.get("BUY", 0), s.get("SELL", 0)
     except Exception:
         return "NEUTRAL", 0, 0
+
 def is_market_closed_uz(symbol="GC=F"):
     if symbol == "BTC-USD":
         return False, "24/7 Kripto bozor ochiq"
@@ -248,6 +249,7 @@ def evaluate_asset_strict(item):
 
         buy_pts = sum([last_c > e9, last_c > e20, last_c > e50, e9 > e20, e20 > e50, (50 < rsi < 74), macd > 0, (last_c > last_o)])
         sell_pts = sum([last_c < e9, last_c < e20, last_c < e50, e9 < e20, e20 < e50, (26 < rsi < 50), macd < 0, (last_c < last_o)])
+
         now_price = float(spot if spot else c_m5[-1][4])
         dec = item["dec"]
         pip_size = item["pip"]
@@ -312,8 +314,6 @@ def evaluate_asset_strict(item):
                 signal, menu_type, accuracy, tp_pips, dur_mins = "BUY", "⚡ TEZKOR SIGNAL (100-200)", 82 + buy_pts, fast_pips, 30
             elif sell_pts >= 5 and live_m5_dn:
                 signal, menu_type, accuracy, tp_pips, dur_mins = "SELL", "⚡ TEZKOR SIGNAL (100-200)", 82 + sell_pts, fast_pips, 30
-
-
         tp_price = round(now_price + tp_pips * pip_size, dec) if signal == "BUY" else (round(now_price - tp_pips * pip_size, dec) if signal == "SELL" else round(now_price, dec))
         sl_price = round(now_price - sl_pips * pip_size, dec) if signal == "BUY" else (round(now_price + sl_pips * pip_size, dec) if signal == "SELL" else round(now_price, dec))
 
@@ -406,8 +406,8 @@ def analyze():
         return jsonify({"error": f"Rasm xatosi: {str(e)}"}), 400
     now_uz = datetime.now(timezone(timedelta(hours=5))).strftime("%H:%M UZB")
     prompt = f"Sen XM (XM Trading) snayper treyderisan ({now_uz}). XM grafigidagi '1H'/'1D' ko'rish oralig'i ekanini hisobga olib haqiqiy shamcha taymfreymni (M1/M5/M15/M30), Bid/Ask spredni, aniq signalni (BUY/SELL/KUTISH), signal kelish soatini (UZB), tepaga va pastga pips salohiyatini hamda Kirish/SL/TP narxlarini jadvallarsiz sof O'zbek tilida yoz."
-    text, err = ask_gemini()
-
+    args = list((prompt, image))
+    text, err = ask_gemini(args)
     del image
     gc.collect()
     return jsonify({"result": text}) if text else (jsonify({"error": f"AI xatosi: {err}"}), 500)
