@@ -2,547 +2,405 @@
 <html lang="uz">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>XM GOLD PRO - AI Snayper V8</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>XM GOLD & BTC PRO — SNAYPER V8</title>
 <style>
-body{background:#0b0e11;color:#eaecef;font-family:'Segoe UI',sans-serif;margin:0;padding:8px;padding-bottom:105px;}
-.header{background:#1e2329;padding:10px 12px;border-radius:10px;border:1px solid #f0b90b;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;}
-.sound-btn{background:#2b3139;color:#f0b90b;border:1px solid #f0b90b;padding:7px 12px;border-radius:6px;font-weight:bold;cursor:pointer;font-size:12px;}
-.sound-btn.on{background:#0ecb81;color:#000;border-color:#0ecb81;}
+  :root {
+    --bg: #0b0e14; --card: #151a23; --card2: #1c222e; --border: #2a3241;
+    --gold: #f5b942; --green: #00d27a; --red: #ff4757; --blue: #3b82f6; --text: #e2e8f0; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 10px; padding-bottom: 40px; }
+  .header { display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--gold); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .title { color: var(--gold); font-weight: 800; font-size: 14px; letter-spacing: 0.3px; }
+  .voice-btn { background: #261a20; border: 1px solid var(--red); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .voice-btn.on { background: #102a20; border-color: var(--green); color: var(--green); }
+  .alert-box { display: none; background: linear-gradient(145deg, #2a151b, #1a1218); border: 1.5px solid var(--red); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .alert-box.buy { background: linear-gradient(145deg, #102a20, #121c1a); border-color: var(--green); }
+  .alert-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; color: #fff; }
+  .alert-line { font-size: 12.5px; margin-bottom: 4px; line-height: 1.4; }
+  .alert-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-enter { flex: 2; background: var(--green); color: #000; border: none; padding: 10px; border-radius: 8px; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+  .btn-close { flex: 1; background: #252b36; color: #fff; border: 1px solid var(--border); padding: 10px; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .info-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
+  .info-lbl { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
+  .info-val { font-size: 11.5px; font-weight: 700; color: #fff; line-height: 1.3; }
+  .info-val.green { color: var(--green); font-size: 12.5px; }
+  .menu-super { width: 100%; background: linear-gradient(90deg, #2d2310, #1f1a12); border: 1.5px solid var(--gold); color: var(--gold); padding: 10px; border-radius: 10px; font-weight: 800; font-size: 12px; margin-bottom: 8px; cursor: pointer; }
+  .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
+  .menu-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 10px; }
+  .m-btn { background: var(--card); border: 1px solid var(--border); color: #fff; padding: 9px 6px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; text-align: center; }
+  .m-btn.active { border-color: var(--gold); background: #231f16; color: var(--gold); }
+  .m-btn.green-b { border-color: rgba(0,210,122,0.5); }
+  .m-btn.gold-b { border-color: rgba(245,185,66,0.6); }
 
-@keyframes slowGreen{0%,100%{background:#0c261d;border-color:#0ecb81;box-shadow:0 0 18px rgba(14,203,129,0.55);}50%{background:#144d38;border-color:#7affc6;box-shadow:0 0 6px rgba(14,203,129,0.15);}}
-@keyframes slowRed{0%,100%{background:#2e1116;border-color:#f6465d;box-shadow:0 0 18px rgba(246,70,93,0.55);}50%{background:#591923;border-color:#ff8fa0;box-shadow:0 0 6px rgba(246,70,93,0.15);}}
-@keyframes slowGold{0%,100%{background:#2b2007;border-color:#f0b90b;box-shadow:0 0 18px rgba(240,185,11,0.65);}50%{background:#543e0c;border-color:#ffe07d;box-shadow:0 0 6px rgba(240,185,11,0.15);}}
-
-.top-alert-screen{display:none;position:sticky;top:6px;z-index:999;border:3px solid #0ecb81;border-radius:14px;padding:15px 14px;margin-bottom:10px;font-size:15px;line-height:1.55;}
-.top-alert-screen.buy-blink{display:block;animation:slowGreen 3.5s ease-in-out infinite;}
-.top-alert-screen.sell-blink{display:block;animation:slowRed 3.5s ease-in-out infinite;}
-
-.bottom-end-screen{display:none;position:fixed;bottom:0;left:0;right:0;z-index:1000;border-top:3px solid #f0b90b;padding:14px 15px;font-size:14px;line-height:1.5;animation:slowGold 3.5s ease-in-out infinite;}
-.bottom-end-screen.show{display:block;}
-
-.alert-actions{display:flex;gap:8px;margin-top:10px;}
-.btn-enter{flex:1;background:#0ecb81;color:#000;font-weight:bold;border:none;padding:11px;border-radius:8px;cursor:pointer;font-size:13px;}
-.btn-close-alert{background:#1e2329;color:#fff;border:1px solid #fff;padding:11px 14px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:bold;}
-
-.top-bar{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;}
-.top-card{background:#1e2329;padding:9px 8px;border-radius:8px;border:1px solid #2b3139;text-align:center;}
-.top-card small{color:#848e9c;font-size:11px;display:block;margin-bottom:3px;}
-
-.filter-bar{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;}
-.f-btn{background:#181a20;color:#eaecef;border:1px solid #2b3139;padding:10px 6px;border-radius:8px;font-weight:bold;font-size:11px;cursor:pointer;text-align:center;}
-.f-btn.super-gb{grid-column:span 2;border-color:#f0b90b;color:#f0b90b;font-size:12px;}
-.f-btn.active{background:#f0b90b;color:#000;border-color:#f0b90b;}
-.f-btn.has-sig{animation:slowGreen 3.5s ease-in-out infinite;border-color:#0ecb81 !important;color:#fff !important;}
-.f-btn.has-sig-gold{animation:slowGold 3.5s ease-in-out infinite;border-color:#f0b90b !important;color:#fff !important;}
-
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px;}
-.tab-btn{background:#1e2329;color:#848e9c;border:1px solid #2b3139;padding:9px 4px;border-radius:6px;font-weight:bold;font-size:11px;cursor:pointer;text-align:center;}
-.tab-btn.active{background:#0ecb81;color:#000;border-color:#0ecb81;}
-.tab-btn.tab-alert{animation:slowGold 3.5s ease-in-out infinite;border-color:#f0b90b !important;color:#fff !important;}
-.tab-content{display:none;}.tab-content.active{display:block;}
-
-.box{background:#1e2329;padding:10px;border-radius:10px;border:1px solid #2b3139;margin-bottom:8px;}
-.asset-card{background:#14171c;border:1px solid #2b3139;border-left:4px solid #848e9c;border-radius:10px;padding:11px;margin-bottom:10px;}
-.asset-card.BUY{border-left-color:#0ecb81;animation:slowGreen 3.5s ease-in-out infinite;}
-.asset-card.SELL{border-left-color:#f6465d;animation:slowRed 3.5s ease-in-out infinite;}
-.asset-card.ACTIVE-WARN{border-left-color:#f0b90b;animation:slowGold 3.5s ease-in-out infinite;}
-
-.asset-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
-.badge{padding:3px 8px;border-radius:5px;font-weight:bold;font-size:11px;}
-.badge.BUY{background:#0ecb81;color:#000;}.badge.SELL{background:#f6465d;color:#fff;}.badge.WAIT{background:#2b3139;color:#f0b90b;}
-
-.mini-menus{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:8px;}
-.m-chip{background:#0b0e11;border:1px solid #2b3139;padding:6px 7px;border-radius:6px;font-size:11px;color:#848e9c;}
-.m-chip.lit-buy{border-color:#0ecb81;color:#0ecb81;font-weight:bold;background:#0d261d;}
-.m-chip.lit-sell{border-color:#f6465d;color:#f6465d;font-weight:bold;background:#291115;}
-.m-chip.lit-bank{border-color:#f0b90b;color:#f0b90b;font-weight:bold;background:#261f0b;}
-
-.sent-bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#f6465d;margin:6px 0;}
-.sent-buy{background:#0ecb81;height:100%;}
-
-.btn{background:#f0b90b;color:#000;font-weight:bold;border:none;padding:11px;border-radius:6px;width:100%;font-size:13px;cursor:pointer;margin-top:6px;}
-.btn-ai{background:linear-gradient(90deg,#0ecb81,#f0b90b);color:#000;font-weight:bold;border:none;padding:12px;border-radius:8px;width:100%;font-size:14px;cursor:pointer;}
-.btn-track{background:#0ecb81;color:#000;font-weight:bold;border:none;padding:9px;border-radius:6px;width:100%;font-size:12px;cursor:pointer;margin-top:8px;}
-.btn-stop{background:#f6465d;color:#fff;font-weight:bold;border:none;padding:8px;border-radius:6px;width:100%;font-size:12px;cursor:pointer;margin-top:6px;}
-.btn-reset{background:#2b3139;color:#f6465d;border:1px solid #f6465d;padding:5px 9px;border-radius:5px;font-size:11px;cursor:pointer;}
-
-.stat-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:10px;text-align:center;}
-.stat-card{background:#0b0e11;padding:8px 4px;border-radius:6px;border:1px solid #2b3139;}
-.stat-card small{display:block;font-size:10px;color:#848e9c;}
-.hist-item{background:#0b0e11;padding:9px 10px;border-radius:6px;border-left:4px solid #0ecb81;margin-bottom:7px;font-size:12px;line-height:1.45;}
-.hist-item.sl{border-left-color:#f6465d;}
-
-input[type="number"],input[type="file"]{width:100%;padding:8px;background:#0b0e11;color:#fff;border:1px solid #2b3139;border-radius:6px;box-sizing:border-box;}
-#aiAdviceBox,#resultBox{background:#0b0e11;padding:12px;border-radius:8px;border:1px solid #f0b90b;margin-top:10px;white-space:pre-line;font-size:13px;line-height:1.55;display:none;}
-.buy{color:#0ecb81;font-weight:bold;}.sell{color:#f6465d;font-weight:bold;}.wait{color:#f0b90b;font-weight:bold;}
+  @keyframes slowPulseRed {
+    0% { box-shadow: 0 0 6px rgba(255,71,87,0.25); border-color: #ff4757; opacity: 1; }
+    50% { box-shadow: 0 0 28px rgba(255,71,87,0.95); border-color: #ff9aa2; opacity: 0.72; }
+    100% { box-shadow: 0 0 6px rgba(255,71,87,0.25); border-color: #ff4757; opacity: 1; }
+  }
+  @keyframes slowPulseGreen {
+    0% { box-shadow: 0 0 6px rgba(0,210,122,0.25); border-color: #00d27a; opacity: 1; }
+    50% { box-shadow: 0 0 28px rgba(0,210,122,0.95); border-color: #7affc7; opacity: 0.72; }
+    100% { box-shadow: 0 0 6px rgba(0,210,122,0.25); border-color: #00d27a; opacity: 1; }
+  }
+  .pulse-sell { animation: slowPulseRed 2.2s infinite ease-in-out; }
+  .pulse-buy { animation: slowPulseGreen 2.2s infinite ease-in-out; }
+  .expired-box { background: #1e1c14 !important; border: 1.5px solid #f59e0b !important; animation: none !important; }
+  .stop-banner { background: #dc2626; color: #fff; font-weight: 900; font-size: 12px; padding: 7px; border-radius: 7px; text-align: center; margin-top: 8px; }
+  .warn-banner { background: #d97706; color: #fff; font-weight: 800; font-size: 11.5px; padding: 6px; border-radius: 7px; text-align: center; margin-top: 8px; }
+  .section-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .sec-head { font-size: 12px; font-weight: 800; color: var(--gold); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .sig-card { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+  .sig-card.buy { border-left: 4px solid var(--green); }
+  .sig-card.sell { border-left: 4px solid var(--red); }
+  .sig-card.expired { border-left: 4px solid #f59e0b; opacity: 0.88; }
+  .badge { display: inline-block; padding: 3px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; }
+  .badge.buy { background: rgba(0,210,122,0.18); color: var(--green); }
+  .badge.sell { background: rgba(255,71,87,0.18); color: var(--red); }
+  .badge.wait { background: rgba(148,163,184,0.15); color: var(--muted); }
+  .tape-row { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .tape-row:last-child { border-bottom: none; }
+  .calc-input { width: 100%; background: #0f131a; border: 1px solid var(--border); color: #fff; padding: 8px; border-radius: 8px; font-size: 13px; margin-top: 4px; margin-bottom: 8px; }
+  .calc-res { background: #10241c; border: 1px solid var(--green); border-radius: 8px; padding: 9px; font-size: 12px; color: #fff; line-height: 1.5; }
 </style>
 </head>
 <body>
 
 <div class="header">
-  <b style="color:#f0b90b;font-size:15px;">XM GOLD PRO — SNAYPER V8</b>
-  <button id="soundBtn" class="sound-btn" onclick="toggleSound()">🔇 OVOZNI YOQISH</button>
+  <div class="title">XM GOLD & BTC — SNAYPER V8</div>
+  <button id="voiceBtn" class="voice-btn" onclick="toggleVoice()">🔇 OVOZNI YOQISH</button>
 </div>
 
-<div id="topAlertScreen" class="top-alert-screen">
-  <div id="topAlertBody"></div>
+<div id="alertBox" class="alert-box">
+  <div id="alertTitle" class="alert-title"></div>
+  <div id="alertMenu" class="alert-line"></div>
+  <div id="alertPrices" class="alert-line"></div>
+  <div id="alertTimes" class="alert-line"></div>
+  <div id="alertWarn"></div>
   <div class="alert-actions">
-    <button id="btnAcceptSignal" class="btn-enter" onclick="acceptCurrentSignal()">✅ BITIMGA KIRDIM (TAYMER)</button>
-    <button class="btn-close-alert" onclick="dismissTopAlert()">✖ YOPISH</button>
+    <button class="btn-enter" onclick="enterTrade()">✅ BITIMGA KIRDIM (TAYMER)</button>
+    <button class="btn-close" onclick="closeAlert()">✖ YOPISH</button>
   </div>
 </div>
 
-<div class="top-bar">
-  <div class="top-card"><small>FAOL BANK SESSIYASI</small><b id="sess-box" style="color:#f0b90b;font-size:11px;">Yuklanmoqda...</b></div>
-  <div class="top-card"><small>TOSHKENT VAQTI / TAYYOR SIGNAL</small><b id="ready-count" style="color:#0ecb81;font-size:12px;">Tekshirilmoqda...</b></div>
-</div>
-
-<div class="filter-bar">
-  <button id="f-GOLDBTC" class="f-btn super-gb" onclick="setFilter('GOLDBTC',this)">💎 GOLD + BTC (300+ PIPS KOMPYUTER SXEMASI) <span id="cnt-GOLDBTC"></span></button>
-  <button id="f-ALL" class="f-btn active" onclick="setFilter('ALL',this)">📡 BARCHA SIGNALLAR <span id="cnt-ALL"></span></button>
-  <button id="f-BANK" class="f-btn" onclick="setFilter('BANK',this)">🏦 BANKLAR IMPULSI <span id="cnt-BANK"></span></button>
-  <button id="f-ULTRA" class="f-btn" onclick="setFilter('ULTRA',this)">🎯 ULTRA SNAYPER <span id="cnt-ULTRA"></span></button>
-  <button id="f-FAST" class="f-btn" onclick="setFilter('FAST',this)">⚡ TEZKOR (100-200) <span id="cnt-FAST"></span></button>
-</div>
-
-<div class="tabs">
-  <button id="t-signals" class="tab-btn active" onclick="openTab('tab-signals',this)">🔥 SIGNALLAR <span id="tb-sig"></span></button>
-  <button id="t-traders" class="tab-btn" onclick="openTab('tab-traders',this)">🐋 TOP TREYDERLAR <span id="tb-trd"></span></button>
-  <button id="t-ai" class="tab-btn" onclick="openTab('tab-ai',this)">🤖 AI TAHLIL</button>
-  <button id="t-screen" class="tab-btn" onclick="openTab('tab-screen',this)">📷 SKRINSHOT</button>
-  <button id="t-history" class="tab-btn" onclick="openTab('tab-history',this)">📜 TARIX</button>
-  <button id="t-chart" class="tab-btn" onclick="openTab('tab-chart',this)">📈 GRAFIK</button>
-</div>
-
-<div id="tab-signals" class="tab-content active">
-  <div class="box" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-    <div>
-      <small style="color:#848e9c;font-size:11px;">XM Balans ($):</small>
-      <input type="number" id="xm-bal" value="100" oninput="renderAssets()">
-    </div>
-    <div>
-      <small style="color:#848e9c;font-size:11px;">Risk (%):</small>
-      <input type="number" id="xm-risk" value="2" oninput="renderAssets()">
-    </div>
+<div class="info-grid">
+  <div class="info-card">
+    <div class="info-lbl">FAOL BANK SESSIYASI</div>
+    <div id="sessionTxt" class="info-val">Yuklanmoqda...</div>
   </div>
-  <div id="assets-container">
-    <div style="text-align:center;color:#f0b90b;padding:20px;">Eng kuchli 6 ta bozor va markaziy banklar oqimi tekshirilmoqda...</div>
+  <div class="info-card">
+    <div class="info-lbl">TOSHKENT VAQTI / SIGNAL</div>
+    <div id="clockTxt" class="info-val green">--:--:-- | 0 ta signal</div>
   </div>
 </div>
 
-<div id="tab-traders" class="tab-content">
-  <div class="box" style="border-color:#f0b90b;">
-    <h3 style="margin:0 0 4px 0;color:#f0b90b;font-size:14px;">🐋 DUNYONING ENG KUCHLI TREYDERLARI & KATTA TREND</h3>
-    <div style="font-size:11px;color:#848e9c;">Yirik institutsional treyderlar qaysi aktivga necha % bilan kirgani, kirish vaqti va chiqish soati (5 daq oldin sekin yonib-o'chadi).</div>
-  </div>
-  <div id="traders-container"></div>
+<button class="menu-super" onclick="setTab('super', this)">💎 GOLD + BTC (300+ PIPS KOMPYUTER SXEMASI) (<span id="cntSuper">0</span>)</button>
+
+<div class="menu-grid">
+  <button class="m-btn green-b active" onclick="setTab('all', this)">🦅 BARCHA SIGNALLAR (<span id="cntAll">0</span>)</button>
+  <button class="m-btn green-b" onclick="setTab('bank', this)">🏛️ BANKLAR IMPULSI (<span id="cntBank">0</span>)</button>
+  <button class="m-btn green-b" onclick="setTab('sniper', this)">🎯 ULTRA SNAYPER (<span id="cntSniper">0</span>)</button>
+  <button class="m-btn green-b" onclick="setTab('fast', this)">⚡ TEZKOR (100-200) (<span id="cntFast">0</span>)</button>
 </div>
 
-<div id="tab-ai" class="tab-content">
-  <div class="box">
-    <h3 style="margin-top:0;color:#0ecb81;font-size:15px;">🤖 AI YORDAMCHI (TO'LIQ YOZMA TAHLIL)</h3>
-    <p style="font-size:12px;color:#848e9c;margin-top:0;">Eng kuchli 6 ta aktiv, GOLD+BTC 300+ PIPS Sxema, Top Treyderlar % va kirish-chiqish soatlarini yozma tushuntirib beradi.</p>
-    <button id="aiBtn" class="btn-ai" onclick="runAiAdvisor()">🧠 TO'LIQ AI TAHLILNI OLISH</button>
-    <div id="aiAdviceBox"></div>
-  </div>
+<div class="menu-grid-3">
+  <button class="m-btn gold-b" onclick="setTab('traders', this)">🐋 TOP TREYDERLAR (2)</button>
+  <button class="m-btn gold-b" onclick="setTab('calc', this)">🧮 LOT KALKULYATOR</button>
+  <button class="m-btn gold-b" onclick="setTab('history', this)">📜 TARIX</button>
 </div>
 
-<div id="tab-screen" class="tab-content">
-  <div class="box">
-    <h3 style="margin-top:0;color:#f0b90b;font-size:15px;">📷 MT5 / XM SKRINSHOTDAN ANIQ SIGNAL</h3>
-    <p style="font-size:12px;color:#848e9c;margin-top:0;">XM grafigini skrinshot qilib yuklang — AI kelish soatini, balandga va pastga necha pips yurishini beradi.</p>
-    <input type="file" id="imageInput" accept="image/*">
-    <button id="analyzeBtn" class="btn" onclick="analyzeImage()">🔍 SKRINSHOTNI TAHLIL QILISH</button>
-    <div id="resultBox"></div>
+<div id="mainContent"></div>
+
+<div class="section-box">
+  <div class="sec-head">
+    <span>📊 JONLI BOZOR SAVDOLARI (GOLD & BTC)</span>
+    <span style="font-size:10px; color:var(--green);">● JONLI</span>
   </div>
+  <div id="liveTape">Jonli savdolar yuklanmoqda...</div>
 </div>
 
-<div id="tab-history" class="tab-content">
-  <div class="box">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <h3 style="margin:0;color:#f0b90b;font-size:15px;">📜 SIGNALLAR TARIXI VA NATIJALAR</h3>
-      <button class="btn-reset" onclick="clearHistory()">Tozalash</button>
-    </div>
-    <div class="stat-bar">
-      <div class="stat-card"><small>JAMI</small><b id="st-total">0</b></div>
-      <div class="stat-card"><small>FOYDA (+)</small><b id="st-win" class="buy">0</b></div>
-      <div class="stat-card"><small>ZARAR (-)</small><b id="st-loss" class="sell">0</b></div>
-      <div class="stat-card"><small>ANIQLIK</small><b id="st-rate" style="color:#f0b90b;">0%</b></div>
-    </div>
-    <div id="history-list" style="max-height:340px;overflow-y:auto;"></div>
-  </div>
-</div>
-
-<div id="tab-chart" class="tab-content">
-  <div class="box" style="padding:4px;"><div id="tv_chart" style="height:360px;width:100%;"></div></div>
-</div>
-
-<div id="bottomEndScreen" class="bottom-end-screen">
-  <div id="bottomEndBody"></div>
-  <div class="alert-actions">
-    <button class="btn-close-alert" style="width:100%;" onclick="closeActiveTrade()">✅ BITIMNI YOPDIM (TARIXGA SAQLASH)</button>
-  </div>
-</div>
 
 <script>
-const tvScript=document.createElement('script');
-tvScript.src=atob("aHR0cHM6Ly9zMy50cmFkaW5ndmlldy5jb20vdHYuanM=");
-tvScript.onload=()=>{new TradingView.widget({"autosize":true,"symbol":"OANDA:XAUUSD","interval":"15","timezone":"Asia/Tashkent","theme":"dark","style":"1","locale":"en","container_id":"tv_chart"});};
-document.head.appendChild(tvScript);
+let allAssets = [];
+let liveTrades = [];
+let currentTab = 'all';
+let voiceOn = false;
+let lastSpokenKey = "";
+let alertDismissedKey = "";
+let activeTrade = null;
+let historyList = JSON.parse(localStorage.getItem("xm_hist_v8") || "[]");
 
-let soundOn=false,currentAudio=null;
-function speakText(msg){
-fetch('/tg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:msg})}).catch(()=>{});
-if(!soundOn)return;
-try{
-if(currentAudio)currentAudio.pause();
-currentAudio=new Audio("/speak?text="+encodeURIComponent(msg));
-currentAudio.play().catch(()=>{});
-}catch(e){}
-}
-function toggleSound(){
-soundOn=!soundOn;
-const b=document.getElementById('soundBtn');
-if(soundOn){b.innerText="🔊 OVOZ: YOQIQ";b.classList.add('on');speakText("Голосовое оповещение включено. Снайпер и схема Золото Биткоин 300 пипс активны.");}
-else{b.innerText="🔇 OVOZNI YOQISH";b.classList.remove('on');if(currentAudio)currentAudio.pause();}
+function toggleVoice() {
+  voiceOn = !voiceOn;
+  const btn = document.getElementById("voiceBtn");
+  btn.textContent = voiceOn ? "🔊 OVOZ YOQILGAN" : "🔇 OVOZNI YOQISH";
+  btn.classList.toggle("on", voiceOn);
+  if (voiceOn) speakText("Голосовые сигналы включены");
 }
 
-let allAssets=[],currentFilter="ALL",latestAlertSignal=null,lastSpokenKey="";
-let myActiveTrade=JSON.parse(localStorage.getItem('xm_v6_active_trade'))||null;
-let tradeHistory=JSON.parse(localStorage.getItem('xm_v7_history'))||[];
-let dismissedKey=localStorage.getItem('xm_v6_dismissed')||"";
-
-function openTab(id,btn){
-document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));
-document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));
-document.getElementById(id).classList.add('active');
-btn.classList.add('active');
-}
-function setFilter(f,btn){
-currentFilter=f;
-document.querySelectorAll('.f-btn').forEach(e=>e.classList.remove('active'));
-btn.classList.add('active');
-renderAssets();
+function speakText(txt) {
+  if (!voiceOn) return;
+  try {
+    const a = new Audio("/speak?text=" + encodeURIComponent(txt));
+    a.play().catch(() => {});
+  } catch (e) {}
 }
 
-function saveHistory(){
-localStorage.setItem('xm_v7_history',JSON.stringify(tradeHistory));
-renderHistory();
+function getUzNowMinutes() {
+  const now = new Date();
+  const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+  const uz = new Date(utc + (3600000 * 5));
+  return uz.getHours() * 60 + uz.getMinutes();
 }
 
-function addHistoryEntry(tr,exitPrice,pipsGain){
-const nowStr=new Date().toLocaleString("uz-UZ",{timeZone:"Asia/Tashkent",hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
-tradeHistory.unshift({time:nowStr,name:tr.name,menu:tr.menu_type||"SNAYPER",signal:tr.signal,entry:tr.entry,exit:exitPrice,pips:pipsGain});
-if(tradeHistory.length>60)tradeHistory.pop();
-saveHistory();
+function parseHHMM(str) {
+  if (!str || !str.includes(":")) return 0;
+  const p = str.split(":");
+  return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
 }
 
-function renderHistory(){
-const list=document.getElementById('history-list');
-const total=tradeHistory.length;
-const wins=tradeHistory.filter(x=>x.pips>0).length;
-const losses=tradeHistory.filter(x=>x.pips<=0).length;
-const rate=total>0?Math.round((wins/total)*100):0;
-document.getElementById('st-total').innerText=total;
-document.getElementById('st-win').innerText=wins;
-document.getElementById('st-loss').innerText=losses;
-document.getElementById('st-rate').innerText=rate+"%";
-if(total===0){
-list.innerHTML='<div style="color:#848e9c;font-size:12px;text-align:center;padding:20px;">Hozircha yopilgan signallar yoq. Bitimga kirib yopganingizda barcha natijalar shu yerga saqlanadi.</div>';
-return;
-}
-list.innerHTML=tradeHistory.map(h=>{
-const isWin=h.pips>0;
-const cls=isWin?'':'sl';
-const pCls=isWin?'buy':'sell';
-const sign=h.pips>=0?'+':'';
-return '<div class="hist-item '+cls+'"><div style="display:flex;justify-content:space-between;"><b>'+h.name+' ('+h.signal+') — <span class="'+pCls+'">'+sign+h.pips+' pips</span></b><span style="color:#848e9c;">'+h.time+'</span></div><div style="color:#f0b90b;font-size:11px;">'+h.menu+'</div><div style="color:#eaecef;margin-top:2px;">Kirish: <b>'+h.entry+'</b> ➔ Yopilish: <b>'+h.exit+'</b></div></div>';
-}).join("");
+function checkTimeStatus(entryHour, endHour) {
+  const nowM = getUzNowMinutes();
+  const startM = parseHHMM(entryHour);
+  let endM = parseHHMM(endHour);
+  if (endM < startM) endM += 1440;
+  let curM = nowM;
+  if (curM < startM && (startM - curM) > 720) curM += 1440;
+  const left = endM - curM;
+  if (left <= 0) return "EXPIRED";
+  if (left <= 5) return "WARN";
+  return "ACTIVE";
 }
 
-function clearHistory(){
-if(confirm("Barcha signallar tarixini ochirasizmi?")){tradeHistory=[];saveHistory();}
+function setTab(tab, el) {
+  currentTab = tab;
+  document.querySelectorAll(".m-btn, .menu-super").forEach(b => b.classList.remove("active"));
+  if (el) el.classList.add("active");
+  renderMain();
 }
 
-function showTopAlert(asset,isTrader){
-latestAlertSignal={asset:asset,isTrader:isTrader};
-const box=document.getElementById('topAlertScreen');
-const body=document.getElementById('topAlertBody');
-const sig=isTrader?asset.trader_signal:asset.signal;
-box.className="top-alert-screen "+(sig==="BUY"?"buy-blink":"sell-blink");
-if(isTrader){
-body.innerHTML='<div style="font-size:17px;font-weight:bold;">🐋 TOP TREYDERLAR & KATTA TREND: '+asset.name+' — '+sig+' ('+Math.max(asset.trader_buy_pct,asset.trader_sell_pct)+'%)</div>'
-+'<div>📌 <b>Bo\'lim:</b> 🐋 TOP TREYDERLAR MENYUSI | '+asset.session+'</div>'
-+'<div>🎯 <b>Kirish:</b> '+asset.price+' | <b>Katta Trend Maqsad:</b> +'+asset.trend_pips+' pips</div>'
-+'<div>⏰ <b>Kirish soati:</b> '+asset.trader_enter_hour+' ➔ <b>Chiqish soati:</b> '+asset.trader_exit_hour+' (<b>'+asset.trader_warn_hour+'</b> da 5 daq oldin ogohlantiradi)</div>';
-}else{
-body.innerHTML='<div style="font-size:17px;font-weight:bold;">🔥 ANIQ SIGNAL KELDI: '+asset.name+' — '+sig+' ('+asset.accuracy+'%)</div>'
-+'<div>📌 <b>Qaysi menyuda:</b> '+asset.menu_type+' | '+asset.session+'</div>'
-+'<div>🎯 <b>Kirish:</b> '+asset.price+' | <b>TP:</b> '+asset.tp+' (+'+asset.tp_pips+' pips) | <b>SL:</b> '+asset.sl+' (-'+asset.sl_pips+' pips)</div>'
-+'<div>⏰ <b>Kirish soati:</b> '+asset.entry_hour+' ➔ <b>Tugash soati:</b> '+asset.end_hour+' (<b>'+asset.warn_hour+'</b> da 5 daq oldin ogohlantiradi)</div>';
-}
+function closeAlert() {
+  if (window.currentTopSigKey) alertDismissedKey = window.currentTopSigKey;
+  document.getElementById("alertBox").style.display = "none";
 }
 
-function dismissTopAlert(){
-if(latestAlertSignal){
-const a=latestAlertSignal.asset;
-const s=latestAlertSignal.isTrader?a.trader_signal:a.signal;
-const h=latestAlertSignal.isTrader?a.trader_enter_hour:a.entry_hour;
-dismissedKey=a.name+"_"+s+"_"+h;
-localStorage.setItem('xm_v6_dismissed',dismissedKey);
-}
-document.getElementById('topAlertScreen').className="top-alert-screen";
-}
-
-function acceptCurrentSignal(){
-if(!latestAlertSignal)return;
-if(latestAlertSignal.isTrader)startTraderTrack(latestAlertSignal.asset.name);
-else startTradeFromAsset(latestAlertSignal.asset.name);
-dismissTopAlert();
-}
-
-function startTradeFromAsset(name){
-const asset=allAssets.find(x=>x.name===name);
-if(!asset||asset.signal==="WAIT")return;
-const nowMs=Date.now();
-const endMs=nowMs+(asset.dur_mins*60*1000);
-myActiveTrade={name:asset.name,menu_type:asset.menu_type,signal:asset.signal,entry:asset.price,tp:asset.tp,sl:asset.sl,pip_size:asset.pip_size,dec:asset.dec,endMs:endMs,endHour:asset.end_hour,warned5Min:false};
-localStorage.setItem('xm_v6_active_trade',JSON.stringify(myActiveTrade));
-checkActiveTradeTimer();
-renderAssets();
-renderTraders();
+function enterTrade() {
+  if (!window.currentTopSig) return;
+  activeTrade = window.currentTopSig;
+  historyList.unshift({
+    name: activeTrade.name,
+    signal: activeTrade.signal,
+    menu: activeTrade.menu_type,
+    price: activeTrade.price,
+    tp: activeTrade.tp,
+    sl: activeTrade.sl,
+    time: activeTrade.entry_hour + " - " + activeTrade.end_hour
+  });
+  historyList = historyList.slice(0, 20);
+  localStorage.setItem("xm_hist_v8", JSON.stringify(historyList));
+  alert("✅ Bitim taymerga va tarixga saqlandi! Tugash vaqti: " + activeTrade.end_hour);
 }
 
-function startTraderTrack(name){
-const asset=allAssets.find(x=>x.name===name);
-if(!asset||asset.trader_signal==="CLOSED")return;
-const sig=(asset.trader_signal==="BUY"||asset.trader_signal==="SELL")?asset.trader_signal:(asset.trader_buy_pct>=50?"BUY":"SELL");
-const nowMs=Date.now();
-const endMs=nowMs+(asset.trader_dur*60*1000);
-myActiveTrade={name:asset.name,menu_type:"🐋 TOP TREYDERLAR & KATTA TREND",signal:sig,entry:asset.price,tp:asset.price,sl:asset.price,pip_size:asset.pip_size,dec:asset.dec,endMs:endMs,endHour:asset.trader_exit_hour,warned5Min:false};
-localStorage.setItem('xm_v6_active_trade',JSON.stringify(myActiveTrade));
-checkActiveTradeTimer();
-renderAssets();
-renderTraders();
+function calcLot() {
+  const bal = parseFloat(document.getElementById("cBal").value) || 100;
+  const risk = parseFloat(document.getElementById("cRisk").value) || 5;
+  const sl = parseFloat(document.getElementById("cSl").value) || 60;
+  const tp = parseFloat(document.getElementById("cTp").value) || 300;
+  const riskUsd = bal * (risk / 100);
+  let lot = riskUsd / (sl * 1.0);
+  if (lot < 0.01) lot = 0.01;
+  const profitUsd = lot * tp * 1.0;
+  const lossUsd = lot * sl * 1.0;
+  document.getElementById("calcOut").innerHTML =
+    `🎯 Tavsiya etilgan XM Lot: <b style="color:var(--gold); font-size:14px;">${lot.toFixed(2)} lot</b><br>` +
+    `💰 TP urilsa foyda: <b style="color:var(--green);">+$${profitUsd.toFixed(2)}</b> (+${tp} pips)<br>` +
+    `🛡️ SL urilsa zarar: <b style="color:var(--red);">-$${lossUsd.toFixed(2)}</b> (-${sl} pips)`;
 }
 
-function closeActiveTrade(){
-if(myActiveTrade){
-const live=allAssets.find(x=>x.name===myActiveTrade.name);
-const curPrice=live?live.price:myActiveTrade.entry;
-const movedPips=myActiveTrade.signal==="BUY"?Math.round((curPrice-myActiveTrade.entry)/myActiveTrade.pip_size):Math.round((myActiveTrade.entry-curPrice)/myActiveTrade.pip_size);
-addHistoryEntry(myActiveTrade,curPrice,movedPips);
-}
-myActiveTrade=null;
-localStorage.removeItem('xm_v6_active_trade');
-document.getElementById('bottomEndScreen').classList.remove('show');
-renderAssets();
-renderTraders();
+function updateAlertBox() {
+  const box = document.getElementById("alertBox");
+  const activeSigs = allAssets.filter(a => a.signal !== "WAIT" && !a.closed);
+  if (!activeSigs.length) {
+    box.style.display = "none";
+    return;
+  }
+  const s = activeSigs[0];
+  const sigKey = `${s.yf}_${s.signal}_${s.entry_hour}`;
+  window.currentTopSig = s;
+  window.currentTopSigKey = sigKey;
+
+  if (alertDismissedKey === sigKey) {
+    box.style.display = "none";
+    return;
+  }
+
+  const st = checkTimeStatus(s.entry_hour, s.end_hour);
+  box.style.display = "block";
+  box.className = "alert-box " + (s.signal === "BUY" ? "buy pulse-buy" : "pulse-sell");
+
+  if (st === "EXPIRED") {
+    box.className = "alert-box expired-box";
+  }
+
+  document.getElementById("alertTitle").innerHTML =
+    `🔥 ANIQ SIGNAL KELDI: ${s.name} — <span style="color:${s.signal==='BUY'?'var(--green)':'var(--red)'}">${s.signal} (${s.accuracy}%)</span>`;
+  document.getElementById("alertMenu").innerHTML =
+    `📌 Qaysi menyuda: <b>${s.menu_type}</b> | ${s.session}`;
+  document.getElementById("alertPrices").innerHTML =
+    `🎯 Kirish: <b>${s.price}</b> | TP: <b style="color:var(--green)">${s.tp} (+${s.tp_pips} pips)</b> | SL: <b style="color:var(--red)">${s.sl} (-${s.sl_pips} pips)</b>`;
+  document.getElementById("alertTimes").innerHTML =
+    `⏰ Kirish soati: <b>${s.entry_hour}</b> ➔ Tugash soati: <b>${s.end_hour}</b> (${s.warn_hour} da 5 daq oldin ogohlantiradi)`;
+
+  const warnEl = document.getElementById("alertWarn");
+  if (st === "EXPIRED") {
+    warnEl.innerHTML = `<div class="stop-banner">⛔ SIGNAL VAQTI TUGADI (${s.end_hour}) — ENDI KIRILMASIN!</div>`;
+    if (lastSpokenKey !== sigKey + "_EXP") {
+      lastSpokenKey = sigKey + "_EXP";
+      speakText(`Внимание! Время сигнала по ${s.name} истекло. Не входить!`);
+    }
+  } else if (st === "WARN") {
+    warnEl.innerHTML = `<div class="warn-banner">⚠️ DIQQAT: TUGASHIGA 5 DAQIQA QOLDI! YANGI BITIM OCHMANG!</div>`;
+    if (lastSpokenKey !== sigKey + "_WARN") {
+      lastSpokenKey = sigKey + "_WARN";
+      speakText(`Внимание! До закрытия сигнала ${s.name} осталось 5 минут.`);
+    }
+  } else {
+    warnEl.innerHTML = "";
+    if (lastSpokenKey !== sigKey) {
+      lastSpokenKey = sigKey;
+      speakText(`Новый сигнал ${s.signal} по ${s.name}. ${s.menu_type}`);
+    }
+  }
 }
 
-function checkActiveTradeTimer(){
-const bottomBox=document.getElementById('bottomEndScreen');
-const bottomBody=document.getElementById('bottomEndBody');
-if(!myActiveTrade){bottomBox.classList.remove('show');return;}
-const live=allAssets.find(x=>x.name===myActiveTrade.name);
-const curPrice=live?live.price:myActiveTrade.entry;
-const movedPips=myActiveTrade.signal==="BUY"?Math.round((curPrice-myActiveTrade.entry)/myActiveTrade.pip_size):Math.round((myActiveTrade.entry-curPrice)/myActiveTrade.pip_size);
-const remMs=myActiveTrade.endMs-Date.now();
-const remMins=Math.ceil(remMs/60000);
-if(remMins<=5){
-bottomBox.classList.add('show');
-const timeText=remMins>0?'yopilishiga '+remMins+' daqiqa qoldi!':'vaqti tugadi! Bitimni yoping!';
-const pnlText=movedPips>=0?'+'+movedPips+' pips FOYDADA':movedPips+' pips ZARARDA';
-bottomBody.innerHTML='<div style="font-size:16px;font-weight:bold;">⏰ SAVDO TUGAMOQDA! '+myActiveTrade.name+' ('+myActiveTrade.signal+') '+timeText+'</div><div>📌 <b>Bo\'lim:</b> '+myActiveTrade.menu_type+' | <b>Natija:</b> '+pnlText+' ('+myActiveTrade.entry+' ➔ '+curPrice+')</div>';
-if(!myActiveTrade.warned5Min){
-myActiveTrade.warned5Min=true;
-localStorage.setItem('xm_v6_active_trade',JSON.stringify(myActiveTrade));
-speakText("Внимание! До закрытия сделки по "+myActiveTrade.name+" осталось 5 минут! Текущий результат "+movedPips+" пипс.");
-}
-}else{bottomBox.classList.remove('show');}
-}
-setInterval(checkActiveTradeTimer,5000);
+function renderMain() {
+  const box = document.getElementById("mainContent");
+  if (currentTab === "calc") {
+    box.innerHTML = `
+      <div class="section-box">
+        <div class="sec-head"><span>🧮 XM LOT VA RISK KALKULYATORI</span></div>
+        <label style="font-size:11px; color:var(--muted);">Depozit balansingiz ($):</label>
+        <input id="cBal" class="calc-input" type="number" value="100" oninput="calcLot()">
+        <label style="font-size:11px; color:var(--muted);">Bitim uchun maksimal risk (%):</label>
+        <input id="cRisk" class="calc-input" type="number" value="5" oninput="calcLot()">
+        <label style="font-size:11px; color:var(--muted);">Stop Loss (pips):</label>
+        <input id="cSl" class="calc-input" type="number" value="60" oninput="calcLot()">
+        <label style="font-size:11px; color:var(--muted);">Take Profit (pips):</label>
+        <input id="cTp" class="calc-input" type="number" value="300" oninput="calcLot()">
+        <div id="calcOut" class="calc-res"></div>
+      </div>`;
+    calcLot();
+    return;
+  }
 
-function updateMenuIndicators(){
-const gbSigs=allAssets.filter(x=>x.signal!=="WAIT"&&(x.yf==="GC=F"||x.yf==="BTC-USD")&&x.tp_pips>=300);
-const allSigs=allAssets.filter(x=>x.signal!=="WAIT");
-const bankSigs=allAssets.filter(x=>x.signal!=="WAIT"&&x.menu_type.indexOf("BANK")!==-1);
-const ultraSigs=allAssets.filter(x=>x.signal!=="WAIT"&&x.accuracy>=85);
-const fastSigs=allAssets.filter(x=>x.signal!=="WAIT");
-const trdSigs=allAssets.filter(x=>x.trader_signal==="BUY"||x.trader_signal==="SELL");
+  if (currentTab === "history") {
+    if (!historyList.length) {
+      box.innerHTML = `<div class="section-box" style="text-align:center; color:var(--muted); font-size:12px;">Hali bitimlar tarixi bo'sh. Signal kelganda "BITIMGA KIRDIM" tugmasini bosing.</div>`;
+      return;
+    }
+    box.innerHTML = `<div class="section-box"><div class="sec-head"><span>📜 KIRILGAN BITIMLAR TARIXI</span></div>` +
+      historyList.map(h => `
+        <div class="sig-card ${h.signal==='BUY'?'buy':'sell'}">
+          <div style="font-weight:800; font-size:12.5px;">${h.name} — ${h.signal} <span style="float:right; color:var(--muted); font-size:11px;">${h.time}</span></div>
+          <div style="font-size:11px; color:var(--gold); margin:3px 0;">${h.menu}</div>
+          <div style="font-size:11.5px;">Kirish: <b>${h.price}</b> | TP: <b>${h.tp}</b> | SL: <b>${h.sl}</b></div>
+        </div>`).join("") + `</div>`;
+    return;
+  }
 
-document.getElementById('cnt-GOLDBTC').innerText=gbSigs.length?'('+gbSigs.length+')':'';
-document.getElementById('cnt-ALL').innerText=allSigs.length?'('+allSigs.length+')':'';
-document.getElementById('cnt-BANK').innerText=bankSigs.length?'('+bankSigs.length+')':'';
-document.getElementById('cnt-ULTRA').innerText=ultraSigs.length?'('+ultraSigs.length+')':'';
-document.getElementById('cnt-FAST').innerText=fastSigs.length?'('+fastSigs.length+')':'';
-document.getElementById('tb-sig').innerText=allSigs.length?'('+allSigs.length+')':'';
-document.getElementById('tb-trd').innerText=trdSigs.length?'('+trdSigs.length+')':'';
+  if (currentTab === "traders") {
+    box.innerHTML = `<div class="section-box"><div class="sec-head"><span>🐋 YIRIK VA TOP TREYDERLAR OQIMI</span></div>` +
+      allAssets.map(a => `
+        <div class="sig-card ${a.trader_signal==='BUY'?'buy':(a.trader_signal==='SELL'?'sell':'')}">
+          <div style="font-weight:800; font-size:13px;">${a.name}</div>
+          <div style="font-size:12px; margin:4px 0; color:var(--gold);">${a.trader_status}</div>
+          <div style="font-size:11.5px;">Xaridorlar (BUY): <b style="color:var(--green)">${a.trader_buy_pct}%</b> | Sotuvchilar (SELL): <b style="color:var(--red)">${a.trader_sell_pct}%</b></div>
+          <div style="font-size:11px; color:var(--muted); margin-top:4px;">⏰ Kirish: ${a.trader_enter_hour} ➔ Chiqish: ${a.trader_exit_hour}</div>
+        </div>`).join("") + `</div>`;
+    return;
+  }
 
-document.getElementById('f-GOLDBTC').classList.toggle('has-sig-gold',gbSigs.length>0);
-document.getElementById('f-ALL').classList.toggle('has-sig',allSigs.length>0);
-document.getElementById('f-BANK').classList.toggle('has-sig-gold',bankSigs.length>0);
-document.getElementById('f-ULTRA').classList.toggle('has-sig',ultraSigs.length>0);
-document.getElementById('f-FAST').classList.toggle('has-sig',fastSigs.length>0);
-document.getElementById('t-signals').classList.toggle('tab-alert',allSigs.length>0);
-document.getElementById('t-traders').classList.toggle('tab-alert',trdSigs.length>0);
-}
+  let list = allAssets;
+  if (currentTab === "super") list = allAssets.filter(a => a.menu_type.includes("300+"));
+  if (currentTab === "bank") list = allAssets.filter(a => a.menu_type.includes("BANKLAR"));
+  if (currentTab === "sniper") list = allAssets.filter(a => a.menu_type.includes("SNAYPER"));
+  if (currentTab === "fast") list = allAssets.filter(a => a.menu_type.includes("TEZKOR"));
 
-function renderTraders(){
-const cont=document.getElementById('traders-container');
-if(!allAssets.length)return;
-const sorted=allAssets.slice().sort((a,b)=>(a.closed===b.closed)?0:(a.closed?1:-1));
-cont.innerHTML=sorted.map(a=>{
-const isMyTrade=myActiveTrade&&myActiveTrade.name===a.name;
-const isActive=(a.trader_signal==="BUY"||a.trader_signal==="SELL");
-const cardCls=isMyTrade?"ACTIVE-WARN":(isActive?a.trader_signal:"");
-const badgeCls=a.trader_signal==="BUY"?"BUY":(a.trader_signal==="SELL"?"SELL":"WAIT");
-if(a.closed){
-return '<div class="asset-card"><div class="asset-head"><b>'+a.name+'</b><span class="badge WAIT">🔒 BOZOR YOPIQ</span></div><div style="font-size:12px;color:#f6465d;">'+a.close_reason+'</div></div>';
-}
-const actBtn=isMyTrade
-?'<button class="btn-stop" onclick="closeActiveTrade()">⏹️ KUZATUVNI YOPISH VA TARIXGA SAQLASH</button>'
-:'<button class="btn-track" onclick="startTraderTrack(\''+a.name+'\')">✅ KUZATISH (CHIQISH SOATIDAN 5 DAQ OLDIN OGOHLANTIR)</button>';
-return '<div class="asset-card '+cardCls+'">'
-+'<div class="asset-head"><b style="font-size:14px;">'+a.name+'</b><span class="badge '+badgeCls+'">'+a.trader_status+'</span></div>'
-+'<div style="font-size:12px;display:flex;justify-content:space-between;"><span class="buy">BUY: '+a.trader_buy_pct+'%</span><span style="color:#f0b90b;">Katta Trend: +'+a.trend_pips+' pips</span><span class="sell">SELL: '+a.trader_sell_pct+'%</span></div>'
-+'<div class="sent-bar"><div class="sent-buy" style="width:'+a.trader_buy_pct+'%;"></div></div>'
-+'<div style="font-size:12px;line-height:1.5;">'
-+'• <b>Joriy narx:</b> <b>'+a.price+'</b> | <b>Bank hajmi:</b> <b>'+a.vol_ratio+'x</b><br>'
-+'• <b>Kirish soati:</b> '+a.trader_enter_hour+' ➔ <b>Chiqish soati:</b> <b style="color:#f0b90b;">'+a.trader_exit_hour+'</b> (<b>'+a.trader_warn_hour+'</b> da 5 daq oldin ogohlantiradi)'
-+'</div>'+actBtn+'</div>';
-}).join("");
-}
+  if (!list.length) {
+    box.innerHTML = `<div class="section-box" style="text-align:center; color:var(--muted); font-size:12px;">Bu menyuda hozircha faol signal yo'q. Barcha signallar kuzatilmoqda...</div>`;
+    return;
+  }
 
-function renderAssets(){
-const cont=document.getElementById('assets-container');
-if(!allAssets.length)return;
-const bal=parseFloat(document.getElementById('xm-bal').value)||100;
-const rPct=parseFloat(document.getElementById('xm-risk').value)||2;
-const maxRiskUsd=(bal*rPct)/100;
-
-let filtered=allAssets.filter(a=>{
-if(currentFilter==="GOLDBTC")return (a.yf==="GC=F"||a.yf==="BTC-USD");
-if(currentFilter==="BANK")return a.signal!=="WAIT"&&a.menu_type.indexOf("BANK")!==-1;
-if(currentFilter==="ULTRA")return a.accuracy>=85&&a.signal!=="WAIT";
-if(currentFilter==="FAST")return a.signal!=="WAIT";
-return true;
-}).sort((a,b)=>(a.closed===b.closed)?0:(a.closed?1:-1));
-
-if(!filtered.length){
-cont.innerHTML='<div class="box" style="text-align:center;color:#f0b90b;font-size:13px;">⏳ Ushbu menyu boyicha hozircha 100% aniq signal yoq. Aniq kirish nuqtasi pishishi bilan katta ekranda va menyuda sekin yonib-ochadi!</div>';
-return;
+  box.innerHTML = `<div class="section-box"><div class="sec-head"><span>📡 GOLD & BITCOIN SIGNALLAR HOLATI</span></div>` +
+    list.map(a => {
+      const st = a.signal !== "WAIT" ? checkTimeStatus(a.entry_hour, a.end_hour) : "WAIT";
+      const cls = st === "EXPIRED" ? "expired" : (a.signal === "BUY" ? "buy" : (a.signal === "SELL" ? "sell" : ""));
+      const bCls = a.signal === "BUY" ? "buy" : (a.signal === "SELL" ? "sell" : "wait");
+      const pipsColor = a.live_pips >= 0 ? "var(--green)" : "var(--red)";
+      return `
+        <div class="sig-card ${cls}">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <b style="font-size:13.5px;">${a.name}</b>
+            <span class="badge ${bCls}">${a.closed ? 'YOPIQ' : a.signal + ' (' + a.accuracy + '%)'}</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--gold); margin:4px 0; font-weight:700;">${a.menu_type}</div>
+          <div style="font-size:12px; margin-bottom:4px;">
+            Kirish: <b>${a.price}</b> | Jonli: <b>${a.live_price}</b>
+            ${a.signal !== 'WAIT' ? `(<b style="color:${pipsColor}">${a.live_pips > 0 ? '+' : ''}${a.live_pips} pips</b>)` : ''}
+          </div>
+          <div style="font-size:11.5px;">
+            TP: <b style="color:var(--green)">${a.tp} (+${a.tp_pips}p)</b> | SL: <b style="color:var(--red)">${a.sl} (-${a.sl_pips}p)</b>
+          </div>
+          <div style="font-size:11px; color:var(--muted); margin-top:5px;">
+            ⏰ Kirish soati: <b style="color:#fff">${a.entry_hour}</b> ➔ Tugash soati: <b style="color:#fff">${a.end_hour}</b>
+          </div>
+          ${st === "EXPIRED" ? `<div class="stop-banner">⛔ VAQTI TUGADI (${a.end_hour}) — ENDI KIRILMASIN!</div>` : ""}
+          ${st === "WARN" ? `<div class="warn-banner">⚠️ TUGASHIGA 5 DAQIQA QOLDI — KIRISH TAVSIYA ETILMAYDI!</div>` : ""}
+        </div>`;
+    }).join("") + `</div>`;
 }
 
-cont.innerHTML=filtered.map(a=>{
-const rawLot=maxRiskUsd/(a.sl_pips*a.pip_usd);
-const lot=Math.max(0.01,Math.floor(rawLot*100)/100);
-const estProfit=(lot*a.tp_pips*a.pip_usd).toFixed(2);
-const isMyTrade=myActiveTrade&&myActiveTrade.name===a.name;
-const cardCls=isMyTrade?"ACTIVE-WARN":(a.signal!=="WAIT"?a.signal:"");
-const uLit=(a.signal!=="WAIT"&&a.accuracy>=85)?(a.signal==="BUY"?"lit-buy":"lit-sell"):"";
-const fLit=(a.signal!=="WAIT")?(a.signal==="BUY"?"lit-buy":"lit-sell"):"";
-const tLit=(a.signal!=="WAIT"&&a.tp_pips>=300)?(a.signal==="BUY"?"lit-buy":"lit-sell"):"";
-const bLit=(a.bank_active)?"lit-bank":"";
-if(a.closed){
-return '<div class="asset-card"><div class="asset-head"><b>'+a.name+'</b><span class="badge WAIT">🔒 BOZOR YOPIQ</span></div><div style="font-size:12px;color:#f6465d;">'+a.close_reason+' | Oxirgi narx: <b>'+a.price+'</b></div></div>';
-}
-if(a.signal==="WAIT"){
-return '<div class="asset-card"><div class="asset-head"><b>'+a.name+'</b><span class="badge WAIT">⏳ ANIQ SIGNAL KUTILMOQDA</span></div><div style="font-size:12px;color:#848e9c;">'+a.session+' | Narx: <b style="color:#fff;">'+a.price+'</b> | Bank hajmi: <b>'+a.vol_ratio+'x</b></div><div class="mini-menus"><div class="m-chip">🎯 Ultra Snayper: Kutilmoqda</div><div class="m-chip">⚡ Tezkor ('+a.fast_pips+'p): Kutilmoqda</div><div class="m-chip">🚀 Trend ('+a.trend_pips+'p): Kutilmoqda</div><div class="m-chip">🐋 Top Treyder: '+a.trader_buy_pct+'% BUY</div></div></div>';
-}
-const dirTxt=a.signal==="BUY"?"BUY ↑":"SELL ↓";
-const actBtn=isMyTrade?'<button class="btn-stop" onclick="closeActiveTrade()">⏹️ BITIMNI YOPISH VA TARIXGA SAQLASH</button>':'<button class="btn-track" onclick="startTradeFromAsset(\''+a.name+'\')">✅ BITIMGA KIRDIM (5 DAQ OLDIN OGOHLANTIR)</button>';
-return '<div class="asset-card '+cardCls+'"><div class="asset-head"><b style="font-size:14px;">'+a.name+'</b><span class="badge '+a.signal+'">🔥 '+dirTxt+' | '+a.accuracy+'%</span></div><div style="font-size:12px;color:#f0b90b;margin-bottom:4px;">'+a.session+' | <b>'+a.menu_type+'</b></div><div style="font-size:12px;line-height:1.5;">• <b>Kirish:</b> <b>'+a.price+'</b> | <b>TP:</b> <span class="buy">'+a.tp+' (+'+a.tp_pips+' pips)</span> | <b>SL:</b> <span class="sell">'+a.sl+' (-'+a.sl_pips+' pips)</span><br>• <b>Kirish soati:</b> '+a.entry_hour+' ➔ <b>Tugash:</b> '+a.end_hour+' (<b>'+a.warn_hour+'</b> da 5 daq oldin ogohlantiradi)<br>• <b>XM Tavsiya:</b> <b style="color:#f0b90b;">'+lot.toFixed(2)+' lot</b> (Kutilayotgan foyda: +$'+estProfit+')</div><div class="mini-menus"><div class="m-chip '+uLit+'">🎯 Ultra Snayper: '+a.accuracy+'%</div><div class="m-chip '+fLit+'">⚡ Tezkor: +'+a.fast_pips+' pips</div><div class="m-chip '+tLit+'">🚀 Trend: +'+a.trend_pips+' pips</div><div class="m-chip '+bLit+'">🏦 Bank hajmi: '+a.vol_ratio+'x</div></div>'+actBtn+'</div>';
-}).join("");
+function renderTape() {
+  const el = document.getElementById("liveTape");
+  if (!liveTrades || !liveTrades.length) {
+    el.innerHTML = `<div style="font-size:11px; color:var(--muted);">Jonli savdolar oqimi kutilmoqda...</div>`;
+    return;
+  }
+  el.innerHTML = liveTrades.map(t => `
+    <div class="tape-row">
+      <div><b style="color:var(--gold)">${t.asset}</b> <span style="color:${t.is_buy?'var(--green)':'var(--red)'}; font-weight:700;">${t.side}</span></div>
+      <div style="font-weight:700;">${t.price}</div>
+      <div style="font-size:10.5px; color:var(--muted);">${t.volume} • ${t.time}</div>
+    </div>`).join("");
 }
 
-async function fetchAllSignals(){
-try{
-const res=await fetch('/signals_all');
-const data=await res.json();
-allAssets=data.assets||new Array();
-document.getElementById('sess-box').innerText=data.session||"--";
-const ready=allAssets.filter(x=>x.signal!=="WAIT");
-const trdReady=allAssets.filter(x=>x.trader_signal==="BUY"||x.trader_signal==="SELL");
-document.getElementById('ready-count').innerText=data.server_time+' | '+(ready.length+trdReady.length)+' ta signal';
-updateMenuIndicators();
+async function fetchSignals() {
+  try {
+    const res = await fetch("/signals_all");
+    const data = await res.json();
+    allAssets = data.assets || [];
+    liveTrades = data.live_trades || [];
 
-if(ready.length>0){
-const topSig=ready.at(0);
-const sigKey=topSig.name+"_"+topSig.signal+"_"+topSig.entry_hour;
-if(sigKey!==dismissedKey)showTopAlert(topSig,false);
-if(sigKey!==lastSpokenKey){
-lastSpokenKey=sigKey;
-speakText("Внимание! Точный сигнал "+(topSig.signal==="BUY"?"БАЙ":"СЕЛЛ")+" по "+topSig.name+"! Точность "+topSig.accuracy+" процентов.");
-}
-}else if(trdReady.length>0){
-const topTr=trdReady.at(0);
-const sigKey=topTr.name+"_"+topTr.trader_signal+"_"+topTr.trader_enter_hour;
-if(sigKey!==dismissedKey)showTopAlert(topTr,true);
-if(sigKey!==lastSpokenKey){
-lastSpokenKey=sigKey;
-speakText("Внимание! Топ трейдеры вошли в "+(topTr.trader_signal==="BUY"?"БАЙ":"СЕЛЛ")+" по "+topTr.name+"!");
-}
-}
-renderAssets();
-renderTraders();
-checkActiveTradeTimer();
-}catch(e){}
+    const active = allAssets.filter(a => a.signal !== "WAIT" && !a.closed);
+    document.getElementById("sessionTxt").textContent = data.session || "";
+    document.getElementById("clockTxt").textContent = `${data.server_time} | ${active.length} ta tayyor signal`;
+
+    document.getElementById("cntAll").textContent = active.length;
+    document.getElementById("cntSuper").textContent = active.filter(a => a.menu_type.includes("300+")).length;
+    document.getElementById("cntBank").textContent = active.filter(a => a.menu_type.includes("BANKLAR")).length;
+    document.getElementById("cntSniper").textContent = active.filter(a => a.menu_type.includes("SNAYPER")).length;
+    document.getElementById("cntFast").textContent = active.filter(a => a.menu_type.includes("TEZKOR")).length;
+
+    updateAlertBox();
+    renderMain();
+    renderTape();
+  } catch (e) {}
 }
 
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){fetchAllSignals();checkActiveTradeTimer();}});
-window.addEventListener("focus",()=>{fetchAllSignals();checkActiveTradeTimer();});
-
-async function runAiAdvisor(){
-const btn=document.getElementById('aiBtn'),box=document.getElementById('aiAdviceBox');
-btn.disabled=true;btn.innerText="⏳ AI TAHLIL TAYYORLANMOQDA...";
-box.style.display="block";box.innerText="Eng kuchli 6 ta aktiv, GOLD+BTC 300+ PIPS sxema va Top Treyderlar tahlil qilinmoqda...";
-for(let i=0;i<2;i++){
-try{
-const ctrl=new AbortController();
-const tId=setTimeout(()=>ctrl.abort(),22000);
-const r=await fetch('/ai_advisor',{signal:ctrl.signal});
-clearTimeout(tId);
-const d=await r.json();
-if(d.advice){box.innerText=d.advice;btn.disabled=false;btn.innerText="🧠 TO'LIQ AI TAHLILNI OLISH";return;}
-if(i===1){box.innerText=d.error||"AI band, 10 soniyadan keyin qayta bosing.";}
-}catch(e){
-if(i===0){box.innerText="⏳ Server uyg'onmoqda, avtomatik qayta urinilmoqda...";}
-else{box.innerText="⚠️ Server band yoki internet sekin. Yana bir marta bosing.";}
-}
-await new Promise(res=>setTimeout(res,2000));
-}
-btn.disabled=false;btn.innerText="🧠 TO'LIQ AI TAHLILNI OLISH";
-}
-
-async function analyzeImage(){
-const inp=document.getElementById('imageInput'),btn=document.getElementById('analyzeBtn'),box=document.getElementById('resultBox');
-if(!inp.files.length){alert("Avval XM skrinshotini tanlang!");return;}
-btn.disabled=true;btn.innerText="⏳ SKRINSHOT TAHLIL QILINMOQDA...";
-box.style.display="block";box.innerText="XM grafigi va spred o'qilmoqda...";
-for(let i=0;i<2;i++){
-const fd=new FormData();fd.append("image",inp.files.item(0));
-try{
-const ctrl=new AbortController();
-const tId=setTimeout(()=>ctrl.abort(),22000);
-const r=await fetch('/analyze',{method:'POST',body:fd,signal:ctrl.signal});
-clearTimeout(tId);
-const d=await r.json();
-if(d.result){box.innerText=d.result;btn.disabled=false;btn.innerText="🔍 SKRINSHOTNI TAHLIL QILISH";return;}
-if(i===1){box.innerText=d.error||"AI band, qayta urinib ko'ring.";}
-}catch(e){
-if(i===0){box.innerText="⏳ Server uyg'onmoqda, avtomatik qayta urinilmoqda...";}
-else{box.innerText="⚠️ Rasm yuklashda vaqt tugadi. Qayta bosing.";}
-}
-await new Promise(res=>setTimeout(res,2000));
-}
-btn.disabled=false;btn.innerText="🔍 SKRINSHOTNI TAHLIL QILISH";
-}
-
-renderHistory();
-fetchAllSignals();
-setInterval(fetchAllSignals,25000);
+fetchSignals();
+setInterval(fetchSignals, 8000);
 </script>
 </body>
 </html>
