@@ -1,6 +1,0 @@
-flask
-google-genai
-pillow
-gtts
-gunicorn
-tradingview-ta
