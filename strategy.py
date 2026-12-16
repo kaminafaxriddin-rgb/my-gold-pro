@@ -18,7 +18,6 @@ def get_live_spot_candles():
     live_price = None
     s, d = chr(47), chr(46)
     
-    # Swissquote dan jonli narx olish
     try:
         u1 = "https:" + s + s + "forex-data-feed" + d + "swissquote" + d + "com" + s + "public-quotes" + s + "bboquotes" + s + "instrument" + s + "XAU" + s + "USD"
         data = requests.get(u1, timeout=6).json()
@@ -26,7 +25,6 @@ def get_live_spot_candles():
     except:
         pass
     
-    # Yahoo Finance shamlari (O'Z HOLICHA, diff QO'SHMAYMIZ!)
     try:
         df_h1 = yf.download("GC=F", period="15d", interval="1h", progress=False)
         df_m15 = yf.download("GC=F", period="5d", interval="15m", progress=False)
@@ -37,7 +35,6 @@ def get_live_spot_candles():
                 df.columns = df.columns.get_level_values(0)
             df["t"] = [int(ts.timestamp()) for ts in df.index]
         
-        # ✅ Tuzatish: live_price ni alohida qaytaramiz, shamlarga diff qo'shmaymiz!
         return df_h1.reset_index(drop=True), df_m15.reset_index(drop=True), df_m5.reset_index(drop=True), live_price
     except:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), None
@@ -77,22 +74,18 @@ def build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz,
 def run_sniper_engine(balance: float = 1000.0):
     now_uz = datetime.now(pytz.timezone(settings.TIMEZONE))
 
-    # 1. Bozor yopiqligi
     if now_uz.weekday() in settings.MARKET_CLOSED_DAYS or (now_uz.weekday() == 4 and now_uz.hour >= 23) or (now_uz.weekday() == 0 and now_uz.hour < 3):
         msg = "🛌 Bozor yopiq (dam olish kuni). Dushanba 03:00 UZB da ochiladi."
         return {"signal": "WAIT", "mode": "CLOSED", "tier": 0, "accuracy": 0, "report": msg, "written": msg, "price": 0, "sess": "DAM OLISH"}
 
-    # ✅ Tuzatish: live_price ni alohida olamiz
     df_h1, df_m15, df_m5, live_price = get_live_spot_candles()
     
     if df_h1.empty or df_m15.empty or df_m5.empty:
         msg = "Server bozor bilan qayta bog'lanmoqda (5 soniya kuting)..."
         return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": msg, "written": msg, "price": 0, "sess": ""}
 
-    # ✅ Tuzatish: Agar live_price bo'lsa, uni ishlatamiz, aks holda df_m5 dan olamiz
     price = round(float(live_price), 2) if live_price else round(float(df_m5['Close'].iloc[-1]), 2)
 
-    # 2. Indikatorlar (NaN himoyasi)
     rsi_m5 = ta.momentum.rsi(df_m5['Close'], window=14).fillna(50).iloc[-1]
     macd_m5 = ta.trend.macd_diff(df_m5['Close']).fillna(0).iloc[-1]
     ema50 = ta.trend.ema_indicator(df_h1['Close'], window=50).fillna(price).iloc[-1]
@@ -104,7 +97,6 @@ def run_sniper_engine(balance: float = 1000.0):
     macd_m15 = ta.trend.macd_diff(df_m15['Close']).fillna(0).iloc[-1]
     atr = ta.volatility.average_true_range(df_m15['High'], df_m15['Low'], df_m15['Close'], window=14).fillna(1.0).iloc[-1]
 
-    # 3. Yo'nalish: trend + momentum
     trend_up = ema50 > ema200
     momentum_up = price > ema20_m15
     is_up = momentum_up if adx < 20 else (trend_up and momentum_up)
@@ -129,10 +121,8 @@ def run_sniper_engine(balance: float = 1000.0):
     base_ui = {"price": price, "sess": sess, "trend": tr_str, "candles": candles, "ema": ema_line,
                "b_ent": round(price+0.6,2), "s_ent": round(price-0.6,2), "tp": max_target}
 
-    # 4. RSI TO'G'RILANDI
     rsi_ok = (is_up and 50 <= rsi_m15 <= 70) or (not is_up and 30 <= rsi_m15 <= 50)
 
-    # 5. passed — 8 haqiqiy shart
     passed = sum([
         adx >= 23,
         (is_up and price > ema20_m15) or (not is_up and price < ema20_m15),
@@ -205,7 +195,7 @@ def run_sniper_engine(balance: float = 1000.0):
             json.dump(t_data, f, ensure_ascii=False, indent=2)
         rep = f"KELGAN SIGNAL: {tier_title}\nYO'NALISH: ULTRA SNAYPER {sig}\nANIQLIK: {acc_score}% (8/8 FILTR)\nKIRISH: {price}\nSTOP LOSS: {sl}\nSHU SONGACHA BORADI (TP): {tp} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone} - {tp}\nLOT: {lot} lot"
         send_phone_push(f"SNAYPER SIGNAL: {sig} -> {tp} GACHA!", rep, "urgent")
-        database.save_signal(sig, rep, pips=target_pips)  # ✅ pips qo'shildi
+        database.save_signal(sig, rep, pips=target_pips)
         return {**base_ui, "entry": price, "sl": sl, "tp": tp, "signal": sig, "mode": "NEW", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text, "sess": sess}
 
     direction = "BUY (YUQORIGA)" if is_up else "SELL (PASTGA)"
