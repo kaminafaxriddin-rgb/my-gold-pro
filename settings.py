@@ -4,7 +4,7 @@ TIMEZONE = "Asia/Tashkent"
 START_HOUR = 0
 END_HOUR = 23
 
-STOP_LOSS_PIPS = 60
+STOP_LOSS_PIPS = 90      # ✅ 60 dan 90 ga o'zgartirildi (skrinshotga mos)
 SIGNAL_TIERS = [200, 300, 400, 500]
 RISK_PERCENT = 1.0
 
