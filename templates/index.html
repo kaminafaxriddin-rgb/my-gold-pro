@@ -334,9 +334,14 @@ function updateAlertBox() {
   }
 
   var chosenPips = selectedPipsMap[s.yf] || s.tp_pips;
-  var syncTp = s.signal === "BUY"
-    ? (s.price + chosenPips * s.pip_size).toFixed(s.dec)
-    : (s.price - chosenPips * s.pip_size).toFixed(s.dec);
+
+  // ✅ Tuzatish: Backenddan kelgan haqiqiy TP ni ishlatamiz
+  var syncTp = s.tp;
+  if (chosenPips !== s.tp_pips && s.signal !== "WAIT") {
+    syncTp = s.signal === "BUY"
+      ? (s.price + chosenPips * s.pip_size).toFixed(s.dec)
+      : (s.price - chosenPips * s.pip_size).toFixed(s.dec);
+  }
 
   var cd = getCountdownInfo(s.entry_hour, s.end_hour);
   box.style.display = "block";
@@ -369,7 +374,7 @@ function updateAlertBox() {
       speakText("Внимание! До закрытия сигнала " + s.name + " осталось 5 минут.");
     }
   } else {
-    warnEl.innerHTML = s.live_pips >= 30
+    warnEl.innerHTML = (s.live_pips && s.live_pips >= 30)
       ? '<div style="background:#102a20; border:1px solid var(--green); color:var(--green); padding:5px; border-radius:6px; font-size:11px; font-weight:800; margin-top:6px; text-align:center;">🛡️ +' + s.live_pips + ' PIPS FOYDA! SL ni kirish narxiga (' + s.price + ') ko\'chiring!</div>'
       : "";
     if (lastSpokenKey !== sigKey) {
@@ -486,11 +491,16 @@ function renderMain() {
     var cd = item.signal !== "WAIT" ? getCountdownInfo(item.entry_hour, item.end_hour) : { status: "WAIT", text: "" };
     var cls = cd.status === "EXPIRED" ? "expired" : (item.signal === "BUY" ? "buy" : (item.signal === "SELL" ? "sell" : ""));
     var bCls = item.signal === "BUY" ? "buy" : (item.signal === "SELL" ? "sell" : "wait");
-    var pipsColor = item.live_pips >= 0 ? "var(--green)" : "var(--red)";
+    var pipsColor = (item.live_pips || 0) >= 0 ? "var(--green)" : "var(--red)";
     var chosenPips = selectedPipsMap[item.yf] || item.tp_pips;
-    var calcTp = item.signal === "BUY"
-      ? (item.price + chosenPips * item.pip_size).toFixed(item.dec)
-      : (item.signal === "SELL" ? (item.price - chosenPips * item.pip_size).toFixed(item.dec) : item.tp);
+
+    // ✅ Tuzatish: Backenddan kelgan haqiqiy TP ni ishlatamiz
+    var calcTp = item.tp;
+    if (chosenPips !== item.tp_pips && item.signal !== "WAIT") {
+      calcTp = item.signal === "BUY"
+        ? (item.price + chosenPips * item.pip_size).toFixed(item.dec)
+        : (item.price - chosenPips * item.pip_size).toFixed(item.dec);
+    }
 
     var pipChips = "";
     if (item.signal !== "WAIT") {
@@ -502,6 +512,12 @@ function renderMain() {
       pipChips += '</div>';
     }
 
+    var livePipsTxt = "";
+    if (item.signal !== "WAIT") {
+      var lp = item.live_pips || 0;
+      livePipsTxt = '(<b style="color:' + pipsColor + '">' + (lp > 0 ? '+' : '') + lp + 'p</b>)';
+    }
+
     htmlS += '<div class="sig-card ' + cls + '">' +
       '<div style="display:flex; justify-content:space-between; align-items:center;">' +
         '<b style="font-size:13.5px;">' + item.name + '</b>' +
@@ -510,8 +526,7 @@ function renderMain() {
       '<div style="font-size:11.5px; color:var(--gold); margin:4px 0; font-weight:700;">' + item.menu_type + '</div>' +
       '<div style="font-size:12px; margin-bottom:4px;">' +
         'Kirish: <b>' + item.price + '</b> <button class="copy-tag" onclick="copyNum(\'' + item.price + '\',\'Kirish\')">📋</button> | ' +
-        'Jonli: <b>' + item.live_price + '</b> ' +
-        (item.signal !== 'WAIT' ? '(<b style="color:' + pipsColor + '">' + (item.live_pips > 0 ? '+' : '') + item.live_pips + 'p</b>)' : '') +
+        'Jonli: <b>' + item.live_price + '</b> ' + livePipsTxt +
       '</div>' +
       '<div style="font-size:11.5px;">' +
         'TP: <b style="color:var(--green)">' + calcTp + ' (+' + chosenPips + 'p)</b> <button class="copy-tag" onclick="copyNum(\'' + calcTp + '\',\'TP\')">📋</button> | ' +
@@ -522,7 +537,7 @@ function renderMain() {
         '⏰ Kirish: <b style="color:#fff">' + item.entry_hour + '</b> ➔ Tugash: <b style="color:#fff">' + item.end_hour + '</b> ' +
         (cd.text ? '<span class="timer-pill">⏳ ' + cd.text + '</span>' : '') +
       '</div>' +
-      (item.signal !== 'WAIT' && item.live_pips >= 30 && cd.status === 'ACTIVE' ? '<div style="background:#102a20; border:1px solid var(--green); color:var(--green); padding:5px; border-radius:6px; font-size:11px; font-weight:800; margin-top:6px; text-align:center;">🛡️ +' + item.live_pips + ' PIPS FOYDA! SL ni kirish narxiga (' + item.price + ') ko\'chiring!</div>' : '') +
+      (item.signal !== 'WAIT' && (item.live_pips || 0) >= 30 && cd.status === 'ACTIVE' ? '<div style="background:#102a20; border:1px solid var(--green); color:var(--green); padding:5px; border-radius:6px; font-size:11px; font-weight:800; margin-top:6px; text-align:center;">🛡️ +' + item.live_pips + ' PIPS FOYDA! SL ni kirish narxiga (' + item.price + ') ko\'chiring!</div>' : '') +
       (cd.status === "EXPIRED" ? '<div class="stop-banner">⛔ VAQTI TUGADI (' + item.end_hour + ') — ENDI KIRILMASIN!</div>' : '') +
       (cd.status === "WARN" ? '<div class="warn-banner">⚠️ TUGASHIGA 5 DAQIQA QOLDI — KIRISH TAVSIYA ETILMAYDI!</div>' : '') +
     '</div>';
@@ -605,7 +620,7 @@ function flashTitle(msg) {
   titleTimer = setInterval(function() {
     document.title = (n % 2 === 0) ? msg : orig;
     n++;
-    if (n > 20 || !document.hidden && n > 6) { clearInterval(titleTimer); document.title = orig; }
+    if (n > 20 || (!document.hidden && n > 6)) { clearInterval(titleTimer); document.title = orig; }
   }, 900);
 }
 
@@ -692,4 +707,4 @@ setInterval(function() {
 }, 1000);
 </script>
 </body>
-</html>
+    </html>
