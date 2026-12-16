@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: gold-pro
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      # Telegram ixtiyoriy. Tokenni faqat Render sahifasida qo'lda kiriting, kodga yozmang.
+      - key: TELEGRAM_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      # XM terminalidagi narx bilan farq bo'lsa (masalan 0.35 yoki -0.35)
+      - key: XM_OFFSET_GOLD
+        value: "0"
+      - key: XM_OFFSET_BTC
+        value: "0"
+      # Yangilik vaqtlari (Toshkent vaqti), masalan: 2026-12-17 22:30-23:30;2026-12-18 17:30-18:30
+      - key: NEWS_BLOCKS
+        value: ""
