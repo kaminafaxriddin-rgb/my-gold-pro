@@ -1,14 +1,10 @@
-SYMBOL = "GC=F"          # ✅ XAUUSD=X emas, GC=F
+SYMBOL_GOLD = "GC=F"
+SYMBOL_BTC = "BTCUSDT"
 TIMEZONE = "Asia/Tashkent"
 
-START_HOUR = 0
-END_HOUR = 23
-
-STOP_LOSS_PIPS = 90      # ✅ 60 dan 90 ga o'zgartirildi (skrinshotga mos)
-SIGNAL_TIERS = [200, 300, 400, 500]
+STOP_LOSS_PIPS_GOLD = 90
+STOP_LOSS_PIPS_BTC = 500
 RISK_PERCENT = 1.0
 
 NTFY_TOPIC = "Faxriddin1992"
-
-# Bozor yopiq kunlari (shanba, yakshanba)
 MARKET_CLOSED_DAYS = [5, 6]
