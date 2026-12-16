@@ -1,11 +1,16 @@
 import json
 import os
+import threading
 from datetime import datetime
 
 # Render bepul tarifda /tmp/ ishlatamiz
-DB_FILE = "/tmp/signals_history.json"
+# ✅ app.py bilan moslash uchun fayl nomini birlashtiramiz
+DB_FILE = "/tmp/stats.json"
 ACTIVE_FILE = "/tmp/active_trade.json"
 USERS_FILE = "/tmp/allowed_users.json"
+
+# ✅ Fayl yozish/o'qishda xatolik bo'lmasligi uchun qulf (Thread Lock)
+file_lock = threading.Lock()
 
 def get_users():
     if not os.path.exists(USERS_FILE):
@@ -41,18 +46,10 @@ def get_active_trade():
 
 def close_active_trade():
     if os.path.exists(ACTIVE_FILE):
-        os.remove(ACTIVE_FILE)
-
-def save_signal(signal_type: str, report: str):
-    if signal_type == "WAIT":
-        return
-    history = get_history()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    if history and history[0]["report"] == report:
-        return
-    history.insert(0, {"time": now, "type": signal_type, "report": report})
-    with open(DB_FILE, "w", encoding="utf-8") as f:
-        json.dump(history[:30], f, ensure_ascii=False, indent=2)
+        try:
+            os.remove(ACTIVE_FILE)
+        except:
+            pass
 
 def get_history():
     if not os.path.exists(DB_FILE):
@@ -62,3 +59,45 @@ def get_history():
             return json.load(f)
     except:
         return []
+
+def get_stats():
+    """Statistikani hisoblash (app.py uchun)"""
+    with file_lock:
+        history = get_history()
+    
+    n = len(history)
+    wins = sum(1 for r in history if r.get("pips", 0) > 0)
+    losses = sum(1 for r in history if r.get("pips", 0) < 0)
+    
+    return {
+        "total": n,
+        "wins": wins,
+        "losses": losses,
+        "winrate": round(wins * 100.0 / n, 1) if n else 0.0,
+        "total_pips": sum(r.get("pips", 0) for r in history),
+        "last": history[:5]  # Oxirgi 5 ta signal
+    }
+
+def save_signal(signal_type: str, report: str, pips: int = 0):
+    """Signalni saqlash (pips bilan birga)"""
+    if signal_type == "WAIT":
+        return
+    
+    with file_lock:
+        history = get_history()
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        
+        # Takrorlanishni oldini olish
+        if history and history[0].get("report") == report:
+            return
+            
+        history.insert(0, {
+            "time": now, 
+            "type": signal_type, 
+            "report": report, 
+            "pips": int(pips)  # ✅ Pips qo'shildi
+        })
+        
+        # Faqat oxirgi 50 tasini saqlaymiz
+        with open(DB_FILE, "w", encoding="utf-8") as f:
+            json.dump(history[:50], f, ensure_ascii=False, indent=2)
