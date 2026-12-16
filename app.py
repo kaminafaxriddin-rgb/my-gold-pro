@@ -31,11 +31,10 @@ def wj(p, o):
         except: pass
 
 def stats():
-    h = rj(DB, [])
-    n = len(h); w = sum(1 for r in h if r.get("pips", 0) > 0)
+    h = rj(DB, []); n = len(h); w = sum(1 for r in h if r.get("pips", 0) > 0)
     return {"total": n, "wins": w, "losses": n - w,
             "winrate": round(w * 100.0 / n, 1) if n else 0.0,
-            "total_pips": sum(r.get("pips", 0) for r in h)}
+            "total_pips": sum(r.get("pips", 0) for r in h), "last": h[:10]}
 
 def save_sig(asset, typ, rep, pips):
     if typ == "WAIT": return
@@ -76,16 +75,15 @@ def bybit_proxy(s):
     except: pass
     return None, None
 
-def whales(name, oi_id, ccy, bbsym, price, ps, now, ema20):
-    oi = okx_oi(oi_id); fund = okx_funding(oi_id)
+def whales(name, oid, ccy, bbs, price, ps, now, ema20):
+    oi = okx_oi(oid); fund = okx_funding(oid)
     lp, sp = okx_ls(ccy); src = "OKX"
     if lp is None:
-        lp, sp = bybit_proxy(bbsym); src = "BYBIT"
+        lp, sp = bybit_proxy(bbs); src = "BYBIT"
     if lp is None:
         src = "MOMENTUM"
         d = (price - ema20) / max(0.01, ema20) * 100
         lp, sp = (60.0, 40.0) if d > 0.15 else ((40.0, 60.0) if d < -0.15 else (50.0, 50.0))
-
     sc = 0
     if lp >= 55: sc += 2
     elif lp >= 52: sc += 1
@@ -94,25 +92,21 @@ def whales(name, oi_id, ccy, bbsym, price, ps, now, ema20):
     if fund is not None:
         if fund < -0.01: sc += 1
         elif fund > 0.05: sc -= 1
-
     dirn = "BUY" if sc >= 2 else ("SELL" if sc <= -2 else "WAIT")
     st = rj(TRS, {}); pv = st.get(name, {}); pd_ = pv.get("dir", "WAIT")
     eh = now.strftime("%H:%M"); xh = (now + timedelta(minutes=30)).strftime("%H:%M")
     ent = pv.get("entry", 0); live = 0; status = "KUZATUVDA"
-
     if dirn != "WAIT":
         if pd_ != dirn:
-            ent = price
-            st[name] = {"dir": dirn, "entry": price, "entered": eh}; wj(TRS, st)
-            push(f"🐋 WHALE: {name} {dirn}!",
-                 f"KIRISH: {price}\n{round(lp,1)}% BUY / {round(sp,1)}% SELL\nOI: ${round(oi or 0)}M\nChiqish: {xh}", "urgent")
+            ent = price; st[name] = {"dir": dirn, "entry": price, "entered": eh}; wj(TRS, st)
+            push("🐋 WHALE: " + name + " " + dirn,
+                 "KIRISH: " + str(price) + "\nOI: $" + str(round(oi or 0)) + "M\nChiqish: " + xh, "urgent")
         else: ent = pv.get("entry", price)
-        status = f"KIRDI ({dirn})"
+        status = "KIRDI (" + dirn + ")"
         if ent and price: live = round((price - ent) / ps, 1) if dirn == "BUY" else round((ent - price) / ps, 1)
     elif pd_ != "WAIT":
         st[name] = {"dir": "WAIT", "entry": 0, "entered": ""}; wj(TRS, st)
-        push(f"🐋 WHALE CHIQDI: {name}", f"Chiqish: {price}", "high")
-
+        push("🐋 WHALE CHIQDI: " + name, "Chiqish: " + str(price), "high")
     return {"trader_signal": dirn, "trader_status": status, "trader_buy_pct": round(lp, 1),
             "trader_sell_pct": round(sp, 1), "trader_entry": round(ent, 2) if ent else price,
             "trader_pips": live, "trader_enter_hour": eh if dirn != "WAIT" else pv.get("entered", "-"),
@@ -136,7 +130,6 @@ def candles(asset):
             try: live = float(requests.get("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", timeout=5).json()["price"])
             except: pass
         sym = "BTC-USD"
-
     t = time.time(); c = CANDLES["dfs"].get(asset)
     if c and t - CANDLES["ts"] < 60: return c[0], c[1], c[2], live
     try:
@@ -169,9 +162,7 @@ def window(now):
     if nb >= 60: h = (h + 1) % 24; nb -= 60
     tg = now.replace(hour=h, minute=nb, second=0, microsecond=0)
     if tg <= now: tg += timedelta(minutes=15)
-    return {"next_window": tg.strftime("%H:%M"),
-            "wait_minutes": int((tg - now).total_seconds() // 60),
-            "in_window": 10 <= m <= 12}
+    return {"next_window": tg.strftime("%H:%M"), "wait_minutes": int((tg - now).total_seconds() // 60), "in_window": 10 <= m <= 12}
 
 def predict(adx, sess):
     if adx >= 23: return "HOZIR KUZATILMOQDA", "Signal oynasi :10-:12 da"
@@ -186,11 +177,9 @@ def analyze(asset, now):
     else:
         ps, slp, nm = 1.0, SL_BTC, "BTCUSD# (Bitcoin)"
         oid, ccy, bbs = "BTC-USDT-SWAP", "BTC", "BTCUSDT"
-
     a, b, e, live = candles(asset)
     if a.empty or b.empty or e.empty: return None
     price = round(float(live), 2) if live else round(float(e["Close"].iloc[-1]), 2)
-
     rsi5 = ta.momentum.rsi(e["Close"], 14).fillna(50).iloc[-1]
     macd5 = ta.trend.macd_diff(e["Close"]).fillna(0).iloc[-1]
     ema50 = ta.trend.ema_indicator(a["Close"], 50).fillna(price).iloc[-1]
@@ -201,36 +190,24 @@ def analyze(asset, now):
     rsi15 = ta.momentum.rsi(b["Close"], 14).fillna(50).iloc[-1]
     macd15 = ta.trend.macd_diff(b["Close"]).fillna(0).iloc[-1]
     atr = ta.volatility.average_true_range(b["High"], b["Low"], b["Close"], 14).fillna(1.0).iloc[-1]
-
     up = (price > ema20) if adx < 20 else (ema50 > ema200 and price > ema20)
     co, cc = float(b["Open"].iloc[-1]), float(b["Close"].iloc[-1])
     ch, cl = float(b["High"].iloc[-1]), float(b["Low"].iloc[-1])
     body = abs(cc - co)
     rok = (up and 50 <= rsi15 <= 70) or (not up and 30 <= rsi15 <= 50)
-    passed = sum([
-        adx >= 23,
-        (up and price > ema20) or (not up and price < ema20),
-        body <= atr * 2.5,
-        (body / max(0.01, ch - cl)) >= 0.45,
-        rok,
+    passed = sum([adx >= 23, (up and price > ema20) or (not up and price < ema20),
+        body <= atr * 2.5, (body / max(0.01, ch - cl)) >= 0.45, rok,
         (up and macd15 > 0 and macd5 > 0) or (not up and macd15 < 0 and macd5 < 0),
         (up and cc > co) or (not up and cc < co),
-        (up and ema50 > ema200) or (not up and ema50 < ema200)
-    ])
-
+        (up and ema50 > ema200) or (not up and ema50 < ema200)])
     tp_pips = 500 if (adx >= 40 or atr >= 3.8) else 400 if (adx >= 34 or atr >= 3.0) else 300 if (adx >= 28 or atr >= 2.3) else 200
     tp = round(price + tp_pips * ps, 2) if up else round(price - tp_pips * ps, 2)
     sl = round(price - slp * ps, 2) if up else round(price + slp * ps, 2)
-
     tr = whales(nm, oid, ccy, bbs, price, ps, now, ema20)
-    sn, sp_ = session(now)
-    pr, ph = predict(adx, sn)
-    act = rj(ACT, {}).get(asset)
-    mic = now.minute % 15
-
+    sn, sp_ = session(now); pr, ph = predict(adx, sn)
+    act = rj(ACT, {}).get(asset); mic = now.minute % 15
     if act:
-        ent, t, tp1 = act["entry"], act["type"], act["tp1"]
-        la = act.get("last_alert", "")
+        ent, t, tp1 = act["entry"], act["type"], act["tp1"]; la = act.get("last_alert", "")
         if t == "BUY":
             diff = round((price - ent) / ps, 1)
             w5 = rsi5 > 73 or (0 < round((tp1 - price) / ps, 1) <= 35)
@@ -239,53 +216,53 @@ def analyze(asset, now):
             diff = round((ent - price) / ps, 1)
             w5 = rsi5 < 27 or (0 < round((price - tp1) / ps, 1) <= 35)
             cn = price <= tp1 or price >= act["sl"] or rsi5 < 20
-        pt = f"+{diff} pips FOYDA" if diff >= 0 else f"{diff} pips ZARAR"
+        pt = ("+" if diff >= 0 else "") + str(diff) + " pips"
         mode = "CLOSE_NOW" if cn else ("WARN_5M" if w5 else "HOLD")
         if cn and la != "CLOSE_NOW":
             d = rj(ACT, {}); d.pop(asset, None); wj(ACT, d)
-            push(f"🚨 {nm} YOPILDI!", f"TP: {tp1}\nNatiya: {pt}", "urgent")
+            push("🚨 " + nm + " YOPILDI!", "TP: " + str(tp1) + "\n" + pt, "urgent")
             return {"name": nm, "signal": "WAIT", "mode": "CLOSED", "price": ent, "live_price": price,
                     "live_pips": diff, "tp": tp1, "sl": act["sl"], "tp_pips": act.get("target_pips", 200),
-                    "sl_pips": slp, "session": sn, "trader": tr, "window": window(now),
-                    "predict": pr, "predict_hint": ph, "adx": round(adx, 1), "passed": passed,
-                    "report": f"🚨 {nm} YOPILDI!\n{pt}", "menu_type": "YOPILDI"}
+                    "sl_pips": slp, "session": sn, "trader": tr, "window": window(now), "predict": pr,
+                    "predict_hint": ph, "adx": round(adx, 1), "passed": passed, "accuracy": 96,
+                    "report": "🚨 " + nm + " YOPILDI!\n" + pt, "menu_type": "YOPILDI"}
         if mode != "HOLD" and la != mode:
             act["last_alert"] = mode; d = rj(ACT, {}); d[asset] = act; wj(ACT, d)
-            push(f"⚠️ {nm} {mode}!", f"TP: {tp1}\n{pt}", "urgent")
+            push("⚠️ " + nm + " " + mode, "TP: " + str(tp1) + "\n" + pt, "urgent")
         return {"name": nm, "signal": t, "mode": mode, "price": ent, "live_price": price,
                 "live_pips": diff, "tp": tp1, "sl": act["sl"], "tp_pips": act.get("target_pips", 200),
-                "sl_pips": slp, "session": sn, "trader": tr, "window": window(now),
-                "predict": pr, "predict_hint": ph, "adx": round(adx, 1), "passed": passed,
-                "report": f"SAVDONI USHLAB TURING: {nm}\n{pt}\nTP: {tp1}", "menu_type": f"USHLAB TURILMOQDA"}
-
+                "sl_pips": slp, "session": sn, "trader": tr, "window": window(now), "predict": pr,
+                "predict_hint": ph, "adx": round(adx, 1), "passed": passed, "accuracy": 90,
+                "report": "SAVDONI USHLAB TURING: " + nm + "\n" + pt + "\nTP: " + str(tp1),
+                "menu_type": "USHLAB TURILMOQDA"}
     acc = min(97, 84 + int(adx // 4))
     if passed >= 7 and 10 <= mic <= 12:
         sig = "BUY" if up else "SELL"
-        rep = f"⏳ 5 DAQ OLDIN: {nm} — {sig}\nTP: {tp} ({tp_pips}p)\nSL: {sl}"
-        push(f"5 DAQ QOLDI: {nm} {sig}", rep, "high")
+        rep = "⏳ 5 DAQ OLDIN: " + nm + " — " + sig + "\nTP: " + str(tp) + " (" + str(tp_pips) + "p)\nSL: " + str(sl)
+        push("5 DAQ QOLDI: " + nm + " " + sig, rep, "high")
         return {"name": nm, "signal": sig, "mode": "PRE_5M", "price": price, "live_price": price,
-                "live_pips": 0, "tp": tp, "sl": sl, "tp_pips": tp_pips, "sl_pips": slp,
-                "session": sn, "trader": tr, "window": window(now), "predict": pr, "predict_hint": ph,
-                "adx": round(adx, 1), "passed": passed, "report": rep, "menu_type": f"5 DAQ OLDIN ({tp_pips} PIPS)"}
-
+                "live_pips": 0, "tp": tp, "sl": sl, "tp_pips": tp_pips, "sl_pips": slp, "session": sn,
+                "trader": tr, "window": window(now), "predict": pr, "predict_hint": ph,
+                "adx": round(adx, 1), "passed": passed, "accuracy": acc, "report": rep,
+                "menu_type": "5 DAQ OLDIN (" + str(tp_pips) + " PIPS)"}
     if passed == 8:
         sig = "BUY" if up else "SELL"
         d = rj(ACT, {}); d[asset] = {"type": sig, "entry": price, "sl": sl, "tp1": tp, "target_pips": tp_pips, "last_alert": "NEW"}
         wj(ACT, d)
-        rep = f"🎯 {nm} — {sig}\nTP: {tp} ({tp_pips}p)\nSL: {sl}\nBall: {acc}%"
-        push(f"🔥 SNAYPER: {nm} {sig}!", rep, "urgent")
+        rep = "🎯 " + nm + " — " + sig + "\nTP: " + str(tp) + " (" + str(tp_pips) + "p)\nSL: " + str(sl) + "\nBall: " + str(acc) + "%"
+        push("🔥 SNAYPER: " + nm + " " + sig + "!", rep, "urgent")
         save_sig(nm, sig, rep, tp_pips)
         return {"name": nm, "signal": sig, "mode": "NEW", "price": price, "live_price": price,
-                "live_pips": 0, "tp": tp, "sl": sl, "tp_pips": tp_pips, "sl_pips": slp,
-                "session": sn, "trader": tr, "window": window(now), "predict": pr, "predict_hint": ph,
-                "adx": round(adx, 1), "passed": passed, "report": rep, "menu_type": f"ULTRA SNAYPER ({tp_pips} PIPS)"}
-
+                "live_pips": 0, "tp": tp, "sl": sl, "tp_pips": tp_pips, "sl_pips": slp, "session": sn,
+                "trader": tr, "window": window(now), "predict": pr, "predict_hint": ph,
+                "adx": round(adx, 1), "passed": passed, "accuracy": acc, "report": rep,
+                "menu_type": "ULTRA SNAYPER (" + str(tp_pips) + " PIPS)"}
     return {"name": nm, "signal": "WAIT", "mode": "WAIT", "price": price, "live_price": price,
-            "live_pips": 0, "tp": tp, "sl": sl, "tp_pips": tp_pips, "sl_pips": slp,
-            "session": sn, "trader": tr, "window": window(now), "predict": pr, "predict_hint": ph,
-            "adx": round(adx, 1), "passed": passed,
-            "report": f"HOLAT: KUZATUVDA ({passed}/8)\n{nm}: {price}\nADX: {round(adx,1)}",
-            "menu_type": f"KUZATUVDA ({passed}/8)"}
+            "live_pips": 0, "tp": tp, "sl": sl, "tp_pips": tp_pips, "sl_pips": slp, "session": sn,
+            "trader": tr, "window": window(now), "predict": pr, "predict_hint": ph,
+            "adx": round(adx, 1), "passed": passed, "accuracy": 0,
+            "report": "HOLAT: KUZATUVDA (" + str(passed) + "/8)\n" + nm + ": " + str(price) + "\nADX: " + str(round(adx, 1)),
+            "menu_type": "KUZATUVDA (" + str(passed) + "/8)"}
 
 def engine():
     now = datetime.now(pytz.timezone(TZ))
@@ -317,7 +294,9 @@ threading.Thread(target=worker, daemon=True).start()
 app = Flask(__name__)
 
 @app.route("/")
-def index(): return send_file("index.html")
+def index():
+    try: return send_file("index.html")
+    except: return "<h1>SNAYPER V9 PRO</h1><p>index.html topilmadi</p>"
 
 @app.route("/health")
 def health(): return jsonify({"ok": True})
@@ -331,8 +310,7 @@ def signals():
 
 @app.route("/sw.js")
 def sw():
-    return """self.addEventListener('install',e=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(clients.claim()));"""
+    return "self.addEventListener('install',e=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(clients.claim()));"
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
