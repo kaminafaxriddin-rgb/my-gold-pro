@@ -3,552 +3,288 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>XM GOLD & BTC PRO — SNAYPER V8</title>
+<title>SNAYPER V9 PRO — GOLD & BTC</title>
 <style>
   :root {
-    --bg: #0b0e14; --card: #151a23; --card2: #1c222e; --border: #2a3241;
-    --gold: #f5b942; --green: #00d27a; --red: #ff4757; --blue: #3b82f6; --text: #e2e8f0; --muted: #94a3b8;
+    --bg: #0a0e17; --card: #131a27; --card2: #1a2332; --border: #2a3548;
+    --gold: #f5b942; --green: #00d27a; --red: #ff4757; --blue: #3b82f6; --purple: #a855f7;
+    --text: #e2e8f0; --muted: #94a3b8;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 10px; padding-bottom: 40px; }
-  .header { display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--gold); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
-  .title { color: var(--gold); font-weight: 800; font-size: 14px; letter-spacing: 0.3px; }
-  .voice-btn { background: #261a20; border: 1px solid var(--red); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .header { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #1a2332, #0f1623); border: 1px solid var(--gold); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .title { color: var(--gold); font-weight: 900; font-size: 16px; letter-spacing: 0.5px; }
+  .title small { display: block; color: var(--muted); font-size: 10px; font-weight: 600; margin-top: 2px; }
+  .voice-btn { background: #261a20; border: 1px solid var(--red); color: #fff; padding: 7px 11px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 5px; }
   .voice-btn.on { background: #102a20; border-color: var(--green); color: var(--green); }
-  .view-bar { display: flex; gap: 6px; margin-bottom: 10px; background: var(--card); padding: 6px; border-radius: 10px; border: 1px solid var(--border); }
-  .v-btn { flex: 1; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 7px 4px; border-radius: 7px; font-size: 11px; font-weight: 800; cursor: pointer; }
-  .v-btn.active { background: #231f16; border-color: var(--gold); color: var(--gold); }
-  .alert-box { display: none; background: linear-gradient(145deg, #2a151b, #1a1218); border: 1.5px solid var(--red); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-  .alert-box.buy { background: linear-gradient(145deg, #102a20, #121c1a); border-color: var(--green); }
-  .alert-title { font-size: 15px; font-weight: 800; margin-bottom: 6px; color: #fff; }
-  .alert-line { font-size: 12.5px; margin-bottom: 4px; line-height: 1.4; }
-  .alert-actions { display: flex; gap: 8px; margin-top: 10px; }
-  .btn-enter { flex: 2; background: var(--green); color: #000; border: none; padding: 10px; border-radius: 8px; font-weight: 800; font-size: 12.5px; cursor: pointer; }
-  .btn-close { flex: 1; background: #252b36; color: #fff; border: 1px solid var(--border); padding: 10px; border-radius: 8px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
   .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-  .info-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
-  .info-lbl { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
-  .info-val { font-size: 11.5px; font-weight: 700; color: #fff; line-height: 1.3; }
-  .info-val.green { color: var(--green); font-size: 12.5px; }
-  .menu-super { width: 100%; background: linear-gradient(90deg, #2d2310, #1f1a12); border: 1.5px solid var(--gold); color: var(--gold); padding: 10px; border-radius: 10px; font-weight: 800; font-size: 12px; margin-bottom: 8px; cursor: pointer; }
-  .menu-fibo { width: 100%; background: linear-gradient(90deg, #10243e, #151e30); border: 1.5px solid var(--blue); color: #60a5fa; padding: 10px; border-radius: 10px; font-weight: 800; font-size: 12px; margin-bottom: 8px; cursor: pointer; }
-  .menu-fibo.active { background: #173356; border-color: #93c5fd; color: #fff; }
-  .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
-  .menu-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 10px; }
-  .m-btn { background: var(--card); border: 1px solid var(--border); color: #fff; padding: 9px 6px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; text-align: center; }
-  .m-btn.active { border-color: var(--gold); background: #231f16; color: var(--gold); }
-  .m-btn.green-b { border-color: rgba(0,210,122,0.5); }
-  .m-btn.gold-b { border-color: rgba(245,185,66,0.6); }
-  @keyframes slowPulseRed {
-    0% { box-shadow: 0 0 6px rgba(255,71,87,0.25); border-color: #ff4757; opacity: 1; }
-    50% { box-shadow: 0 0 28px rgba(255,71,87,0.95); border-color: #ff9aa2; opacity: 0.72; }
-    100% { box-shadow: 0 0 6px rgba(255,71,87,0.25); border-color: #ff4757; opacity: 1; }
-  }
-  @keyframes slowPulseGreen {
-    0% { box-shadow: 0 0 6px rgba(0,210,122,0.25); border-color: #00d27a; opacity: 1; }
-    50% { box-shadow: 0 0 28px rgba(0,210,122,0.95); border-color: #7affc7; opacity: 0.72; }
-    100% { box-shadow: 0 0 6px rgba(0,210,122,0.25); border-color: #00d27a; opacity: 1; }
-  }
-  .pulse-sell { animation: slowPulseRed 2.2s infinite ease-in-out; }
-  .pulse-buy { animation: slowPulseGreen 2.2s infinite ease-in-out; }
-  .expired-box { background: #1e1c14 !important; border: 1.5px solid #f59e0b !important; animation: none !important; }
-  .stop-banner { background: #dc2626; color: #fff; font-weight: 900; font-size: 12px; padding: 7px; border-radius: 7px; text-align: center; margin-top: 8px; }
-  .warn-banner { background: #d97706; color: #fff; font-weight: 800; font-size: 11.5px; padding: 6px; border-radius: 7px; text-align: center; margin-top: 8px; }
-  .section-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
-  .sec-head { font-size: 12px; font-weight: 800; color: var(--gold); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-  .sig-card { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
-  .sig-card.buy { border-left: 4px solid var(--green); }
-  .sig-card.sell { border-left: 4px solid var(--red); }
-  .sig-card.fibo { border-left: 4px solid var(--blue); }
-  .sig-card.expired { border-left: 4px solid #f59e0b; opacity: 0.88; }
-  .badge { display: inline-block; padding: 3px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; }
-  .badge.buy { background: rgba(0,210,122,0.18); color: var(--green); }
-  .badge.sell { background: rgba(255,71,87,0.18); color: var(--red); }
-  .badge.fibo { background: rgba(59,130,246,0.2); color: #60a5fa; }
-  .badge.wait { background: rgba(148,163,184,0.15); color: var(--muted); }
+  .info-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; }
+  .info-lbl { font-size: 9px; color: var(--muted); font-weight: 700; text-transform: uppercase; margin-bottom: 4px; letter-spacing: 0.5px; }
+  .info-val { font-size: 13px; font-weight: 800; color: #fff; }
+  .info-val.green { color: var(--green); }
+  .info-val.gold { color: var(--gold); }
+  .session-bar { background: linear-gradient(90deg, #1a2332, #0f1623); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .session-name { font-size: 13px; font-weight: 800; color: var(--gold); }
+  .session-dots { display: flex; gap: 3px; }
+  .session-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+  .session-dot.active { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .asset-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .asset-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .asset-name { font-size: 14px; font-weight: 800; color: #fff; }
+  .asset-badge { padding: 4px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; }
+  .badge-buy { background: rgba(0,210,122,0.2); color: var(--green); border: 1px solid var(--green); }
+  .badge-sell { background: rgba(255,71,87,0.2); color: var(--red); border: 1px solid var(--red); }
+  .badge-wait { background: rgba(148,163,184,0.15); color: var(--muted); border: 1px solid var(--border); }
+  .badge-new { background: rgba(245,185,66,0.2); color: var(--gold); border: 1px solid var(--gold); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+  .price-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .price-box { background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+  .price-lbl { font-size: 9px; color: var(--muted); font-weight: 700; margin-bottom: 3px; }
+  .price-val { font-size: 12px; font-weight: 800; }
+  .price-val.green { color: var(--green); }
+  .price-val.red { color: var(--red); }
+  .price-val.gold { color: var(--gold); }
+  .pips-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .pips-chip { flex: 1; background: var(--card2); border: 1px solid var(--border); color: var(--muted); padding: 6px; border-radius: 7px; font-size: 10px; font-weight: 700; text-align: center; }
+  .pips-chip.active { border-color: var(--gold); color: var(--gold); background: #262014; }
+  .trader-bar { background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .trader-title { font-size: 10px; color: var(--muted); font-weight: 700; margin-bottom: 5px; }
+  .trader-row { display: flex; justify-content: space-between; align-items: center; }
+  .trader-pct { font-size: 12px; font-weight: 800; }
+  .trader-bar-bg { flex: 1; height: 6px; background: var(--border); border-radius: 3px; margin: 0 8px; overflow: hidden; }
+  .trader-bar-fill { height: 100%; background: linear-gradient(90deg, var(--green), var(--gold)); border-radius: 3px; }
+  .timer-row { display: flex; justify-content: space-between; align-items: center; background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 11px; }
+  .timer-label { color: var(--muted); font-weight: 600; }
+  .timer-value { color: #fff; font-weight: 800; }
+  .report-box { background: #0f131a; border: 1px solid var(--gold); border-radius: 8px; padding: 10px; font-size: 11px; line-height: 1.5; white-space: pre-line; color: var(--text); margin-top: 8px; max-height: 200px; overflow-y: auto; }
+  .section-title { font-size: 12px; font-weight: 800; color: var(--gold); margin: 12px 0 8px 0; display: flex; justify-content: space-between; align-items: center; }
+  .section-title .live { font-size: 9px; color: var(--green); font-weight: 700; }
+  .history-item { background: var(--card2); border-left: 3px solid var(--green); border-radius: 8px; padding: 10px; margin-bottom: 6px; }
+  .history-item.sell { border-left-color: var(--red); }
+  .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .history-asset { font-size: 12px; font-weight: 800; color: #fff; }
+  .history-time { font-size: 10px; color: var(--muted); }
+  .history-details { font-size: 11px; color: var(--muted); }
+  .history-details b { color: var(--text); }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+  .stat-val { font-size: 16px; font-weight: 900; color: var(--gold); }
+  .stat-lbl { font-size: 9px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+  .tv-section { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-top: 10px; }
   .tv-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-  .tv-btn { flex: 1; background: #0f131a; border: 1px solid var(--border); color: var(--muted); padding: 7px; border-radius: 8px; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+  .tv-btn { flex: 1; background: var(--card2); border: 1px solid var(--border); color: var(--muted); padding: 8px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer; }
   .tv-btn.active { border-color: var(--gold); color: var(--gold); background: #231f16; }
-  .written-box { background: #0f131a; border: 1px solid var(--gold); border-radius: 9px; padding: 10px; font-size: 12px; line-height: 1.55; white-space: pre-line; color: #e2e8f0; }
-  .tg-send-btn { width: 100%; margin-top: 8px; background: var(--blue); color: #fff; border: none; padding: 9px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer; }
-  .copy-tag { background: #262e3d; border: 1px solid var(--border); color: #fff; padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 700; cursor: pointer; margin-left: 4px; }
-  .pip-row { display: flex; gap: 5px; margin-top: 7px; }
-  .pip-chip { flex: 1; background: #12161f; border: 1px solid var(--border); color: var(--muted); padding: 5px 2px; border-radius: 6px; font-size: 10.5px; font-weight: 800; text-align: center; cursor: pointer; }
-  .pip-chip.active { border-color: var(--gold); color: var(--gold); background: #262014; }
-  .timer-pill { display: inline-block; background: rgba(59,130,246,0.18); color: #60a5fa; padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 800; margin-left: 5px; }
-  .fibo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; background: #121722; padding: 8px; border-radius: 8px; border: 1px solid #263147; font-size: 11px; }
+  .empty-state { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+  .alert-banner { background: linear-gradient(135deg, #102a20, #1a2332); border: 1.5px solid var(--green); border-radius: 10px; padding: 10px; margin-bottom: 10px; animation: pulse 2s infinite; }
+  .alert-banner.sell { background: linear-gradient(135deg, #2a151b, #1a2332); border-color: var(--red); }
+  .alert-title { font-size: 13px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+  .alert-details { font-size: 11px; color: var(--muted); }
 </style>
 </head>
 <body>
 
 <div class="header">
-  <div class="title">XM GOLD & BTC — SNAYPER V8</div>
-  <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
-    <button id="notifyBtn" class="voice-btn" onclick="enableNotify()">🔕 BILDIRISHNOMA</button>
-    <button id="voiceBtn" class="voice-btn" onclick="toggleVoice()">🔇 OVOZNI YOQISH</button>
+  <div class="title">SNAYPER V9 PRO<small>GOLD & BTC — SMART MONEY</small></div>
+  <div>
+    <button id="notifyBtn" class="voice-btn" onclick="toggleNotify()">🔕</button>
+    <button id="voiceBtn" class="voice-btn" onclick="toggleVoice()">🔇</button>
   </div>
 </div>
 
-<div class="view-bar">
-  <button class="v-btn active" onclick="setView('both', this)">🦅 HAMMASI</button>
-  <button class="v-btn" onclick="setView('sig', this)">📡 FAQAT SIGNAL</button>
-  <button class="v-btn" onclick="setView('chart', this)">🕯️ FAQAT GRAFIK</button>
-</div>
-
-<div id="alertBox" class="alert-box">
-  <div id="alertTitle" class="alert-title"></div>
-  <div id="alertMenu" class="alert-line"></div>
-  <div id="alertPrices" class="alert-line"></div>
-  <div id="alertTimes" class="alert-line"></div>
-  <div id="alertWarn"></div>
-  <div class="alert-actions">
-    <button class="btn-enter" onclick="enterTrade()">✅ BITIMGA KIRDIM (TAYMER)</button>
-    <button class="btn-close" onclick="closeAlert()">✖ YOPISH</button>
+<div class="session-bar">
+  <div>
+    <div class="info-lbl">BANK SESSIYASI</div>
+    <div class="session-name" id="sessionName">Yuklanmoqda...</div>
+  </div>
+  <div class="session-dots" id="sessionDots">
+    <div class="session-dot"></div><div class="session-dot"></div><div class="session-dot"></div>
+    <div class="session-dot"></div><div class="session-dot"></div><div class="session-dot"></div>
   </div>
 </div>
 
 <div class="info-grid">
   <div class="info-card">
-    <div class="info-lbl">FAOL BANK SESSIYASI</div>
-    <div id="sessionTxt" class="info-val">Yuklanmoqda...</div>
+    <div class="info-lbl">TOSHKENT VAQTI</div>
+    <div class="info-val green" id="clockTxt">--:--:--</div>
   </div>
   <div class="info-card">
-    <div class="info-lbl">TOSHKENT VAQTI / SIGNAL</div>
-    <div id="clockTxt" class="info-val green">--:--:-- | 0 ta signal</div>
+    <div class="info-lbl">FAOL SIGNALLAR</div>
+    <div class="info-val gold" id="activeCount">0</div>
   </div>
 </div>
 
-<button class="menu-super" onclick="setTab('super', this)">💎 GOLD + BTC (300+ PIPS KOMPYUTER SXEMASI) (<span id="cntSuper">0</span>)</button>
-<button class="menu-fibo" onclick="setTab('fibo', this)">📐 FIBONACCI 61.8% + TRENDLINE (LIMIT ORDERLAR) (<span id="cntFibo">0</span>)</button>
-
-<div class="menu-grid">
-  <button class="m-btn green-b active" onclick="setTab('all', this)">🦅 BARCHA SIGNALLAR (<span id="cntAll">0</span>)</button>
-  <button class="m-btn green-b" onclick="setTab('bank', this)">🏛️ BANKLAR IMPULSI (<span id="cntBank">0</span>)</button>
-  <button class="m-btn green-b" onclick="setTab('sniper', this)">🎯 ULTRA SNAYPER (<span id="cntSniper">0</span>)</button>
-  <button class="m-btn green-b" onclick="setTab('fast', this)">⚡ TEZKOR (100-200) (<span id="cntFast">0</span>)</button>
-</div>
-
-<div class="menu-grid-3">
-  <button class="m-btn gold-b" onclick="setTab('traders', this)">🐋 TOP TREYDERLAR (<span id="cntTraders">0</span>)</button>
-  <button class="m-btn gold-b" onclick="setTab('written', this)">📝 YOZMA ANALIZ</button>
-  <button class="m-btn gold-b" onclick="setTab('history', this)">📜 TARIX</button>
-</div>
-
-<div id="mainContent"></div>
-
-<div id="tvSection" class="section-box">
-  <div class="sec-head">
-    <span>🕯️ TRADINGVIEW JONLI SHAMLAR</span>
-    <span style="font-size:10px; color:var(--green);">● JONLI GRAFIK</span>
+<div class="stats-grid">
+  <div class="stat-box">
+    <div class="stat-val" id="statTotal">0</div>
+    <div class="stat-lbl">JAMI</div>
   </div>
+  <div class="stat-box">
+    <div class="stat-val" id="statWinrate" style="color:var(--green)">0%</div>
+    <div class="stat-lbl">WINRATE</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-val" id="statPips" style="color:var(--green)">0</div>
+    <div class="stat-lbl">TOTAL PIPS</div>
+  </div>
+</div>
+
+<div id="alertContainer"></div>
+<div id="assetsContainer"></div>
+
+<div class="section-title">📜 TARIX <span class="live" id="historyCount">0 ta bitim</span></div>
+<div id="historyContainer"></div>
+
+<div class="tv-section">
+  <div class="section-title" style="margin:0 0 8px 0">🕯️ TRADINGVIEW <span class="live">● JONLI</span></div>
   <div class="tv-tabs">
-    <button id="tvGoldBtn" class="tv-btn active" onclick="switchTV('OANDA:XAUUSD', this)">🥇 GOLD (XAUUSD)</button>
-    <button id="tvBtcBtn" class="tv-btn" onclick="switchTV('COINBASE:BTCUSD', this)">₿ BITCOIN (BTCUSD)</button>
+    <button class="tv-btn active" onclick="switchTV('OANDA:XAUUSD', this)">🥇 GOLD</button>
+    <button class="tv-btn" onclick="switchTV('COINBASE:BTCUSD', this)">₿ BTC</button>
   </div>
-  <div class="tv-tabs">
-    <button class="tv-btn tf-chip" onclick="changeTvTf('5', this)">M5 (5 daq)</button>
-    <button class="tv-btn tf-chip active" onclick="changeTvTf('15', this)">M15 (15 daq)</button>
-    <button class="tv-btn tf-chip" onclick="changeTvTf('60', this)">H1 (1 soat)</button>
-  </div>
-  <div id="tvContainer" style="height:340px; width:100%; border-radius:8px; overflow:hidden; border:1px solid var(--border);"></div>
+  <div id="tvContainer" style="height:320px; border-radius:8px; overflow:hidden; border:1px solid var(--border);"></div>
 </div>
 
 <script>
 var allAssets = [];
-var currentTab = 'all';
-var currentView = 'both';
+var stats = {};
+var voiceOn = false;
+var notifyOn = false;
 var currentTvSym = 'OANDA:XAUUSD';
 var currentTvInterval = '15';
-var selectedPipsMap = {};
-var voiceOn = false;
-var lastSpokenKey = "";
-var alertDismissedKey = "";
 var historyList = [];
-try {
-  historyList = JSON.parse(localStorage.getItem("xm_hist_v8") || "[]");
-} catch (e) {
-  historyList = [];
-}
-
-function setView(mode, el) {
-  currentView = mode;
-  var btns = document.querySelectorAll(".v-btn");
-  for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
-  if (el) el.classList.add("active");
-  var tvBox = document.getElementById("tvSection");
-  var mainBox = document.getElementById("mainContent");
-  var menus = document.querySelectorAll(".menu-super, .menu-fibo, .menu-grid, .menu-grid-3");
-  if (mode === "both") {
-    tvBox.style.display = "block";
-    mainBox.style.display = "block";
-    for (var j = 0; j < menus.length; j++) menus[j].style.display = "";
-  } else if (mode === "sig") {
-    tvBox.style.display = "none";
-    mainBox.style.display = "block";
-    for (var k = 0; k < menus.length; k++) menus[k].style.display = "";
-  } else if (mode === "chart") {
-    tvBox.style.display = "block";
-    mainBox.style.display = "none";
-    for (var m = 0; m < menus.length; m++) menus[m].style.display = "none";
-  }
-}
-
-function copyNum(val, label) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(String(val));
-  }
-  var t = document.getElementById("clockTxt");
-  var old = t.textContent;
-  t.textContent = "✅ " + label + ": " + val + " nusxalandi!";
-  setTimeout(function() { t.textContent = old; }, 1500);
-}
-
-function setCustomPips(yf, pips) {
-  selectedPipsMap[yf] = pips;
-  updateAlertBox();
-  renderMain();
-}
-
-function switchTV(sym, el) {
-  currentTvSym = sym;
-  if (el) {
-    var btns = document.querySelectorAll(".tv-btn:not(.tf-chip)");
-    for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
-    el.classList.add("active");
-  }
-  var box = document.getElementById("tvContainer");
-  if (!box) return;
-  var tvUrl = "https://s.tradingview.com/widgetembed/?symbol=" + encodeURIComponent(sym) + "&interval=" + currentTvInterval + "&theme=dark&style=1&timezone=Asia%2FTashkent&hide_top_toolbar=0&save_image=0";
-  box.innerHTML = '<iframe src="' + tvUrl + '" style="width:100%; height:100%; border:none;"></iframe>';
-}
-
-function changeTvTf(tf, el) {
-  currentTvInterval = tf;
-  var btns = document.querySelectorAll(".tf-chip");
-  for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
-  if (el) el.classList.add("active");
-  switchTV(currentTvSym, null);
-}
+try { historyList = JSON.parse(localStorage.getItem("sniper_hist_v9") || "[]"); } catch(e) {}
 
 function toggleVoice() {
   voiceOn = !voiceOn;
   var btn = document.getElementById("voiceBtn");
-  btn.textContent = voiceOn ? "🔊 OVOZ YOQILGAN" : "🔇 OVOZNI YOQISH";
+  btn.textContent = voiceOn ? "🔊" : "🔇";
   btn.classList.toggle("on", voiceOn);
-  if (voiceOn) speakText("Голосовые сигналы включены");
 }
 
-function speakText(txt) {
-  if (!voiceOn) return;
-  try {
-    var a = new Audio("/speak?text=" + encodeURIComponent(txt));
-    a.play().catch(function() {});
-  } catch (e) {}
+function toggleNotify() {
+  notifyOn = !notifyOn;
+  var btn = document.getElementById("notifyBtn");
+  btn.textContent = notifyOn ? "🔔" : "🔕";
+  btn.classList.toggle("on", notifyOn);
+  if (notifyOn && "Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission();
+  }
 }
 
-function getUzNowSeconds() {
-  var now = new Date();
-  var utc = now.getTime() + (now.getTimezoneOffset() * 60000);
-  var uz = new Date(utc + (3600000 * 5));
-  return uz.getHours() * 3600 + uz.getMinutes() * 60 + uz.getSeconds();
-}
-
-function parseHHMMToSec(str) {
-  if (!str || str.indexOf(":") === -1) return 0;
-  var p = str.split(":");
-  return parseInt(p[0], 10) * 3600 + parseInt(p[1], 10) * 60;
-}
-
-function getCountdownInfo(entryHour, endHour) {
-  var nowS = getUzNowSeconds();
-  var startS = parseHHMMToSec(entryHour);
-  var endS = parseHHMMToSec(endHour);
-  if (endS < startS) endS += 86400;
-  var curS = nowS;
-  if (curS < startS && (startS - curS) > 43200) curS += 86400;
-  var left = endS - curS;
-  if (left <= 0) return { status: "EXPIRED", text: "00:00" };
-  var mins = Math.floor(left / 60);
-  var secs = left % 60;
-  var mStr = mins < 10 ? "0" + mins : "" + mins;
-  var sStr = secs < 10 ? "0" + secs : "" + secs;
-  var txt = mStr + ":" + sStr;
-  if (left <= 300) return { status: "WARN", text: txt };
-  return { status: "ACTIVE", text: txt };
-}
-
-function setTab(tab, el) {
-  currentTab = tab;
-  var btns = document.querySelectorAll(".m-btn, .menu-super, .menu-fibo");
+function switchTV(sym, el) {
+  currentTvSym = sym;
+  var btns = document.querySelectorAll(".tv-btn");
   for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
   if (el) el.classList.add("active");
-  renderMain();
+  var box = document.getElementById("tvContainer");
+  var tvUrl = "https://s.tradingview.com/widgetembed/?symbol=" + encodeURIComponent(sym) + "&interval=" + currentTvInterval + "&theme=dark&style=1&timezone=Asia%2FTashkent&hide_top_toolbar=0&save_image=0";
+  box.innerHTML = '<iframe src="' + tvUrl + '" style="width:100%; height:100%; border:none;"></iframe>';
 }
 
-function closeAlert() {
-  if (window.currentTopSigKey) alertDismissedKey = window.currentTopSigKey;
-  document.getElementById("alertBox").style.display = "none";
-}
-
-function enterTrade() {
-  if (!window.currentTopSig) return;
-  var s = window.currentTopSig;
-  historyList.unshift({
-    name: s.name,
-    signal: s.signal,
-    menu: s.menu_type,
-    price: s.price,
-    tp: s.tp,
-    sl: s.sl,
-    pips: s.tp_pips,
-    time: s.entry_hour + " - " + s.end_hour
-  });
-  historyList = historyList.slice(0, 30);
-  try { localStorage.setItem("xm_hist_v8", JSON.stringify(historyList)); } catch (e) {}
-  alert("✅ Bitim saqlandi! Tugash vaqti: " + s.end_hour);
-}
-
-function sendWrittenToTg(txt) {
-  fetch("/tg", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: txt })
-  }).then(function() { alert("📨 Yozma analiz Telegramga yuborildi!"); }).catch(function() {});
-}
-
-function updateAlertBox() {
-  var box = document.getElementById("alertBox");
-  var activeSigs = allAssets.filter(function(a) { return a.signal !== "WAIT" && !a.closed; });
-  if (!activeSigs.length) {
-    box.style.display = "none";
-    return;
-  }
-  var s = activeSigs[0];
-  var sigKey = s.yf + "_" + s.signal + "_" + s.entry_hour;
-  window.currentTopSig = s;
-  window.currentTopSigKey = sigKey;
-
-  if (alertDismissedKey === sigKey) {
-    box.style.display = "none";
-    return;
-  }
-
-  var chosenPips = selectedPipsMap[s.yf] || s.tp_pips;
-  var syncTp = s.tp;
-  if (chosenPips !== s.tp_pips && s.signal !== "WAIT") {
-    syncTp = s.signal === "BUY"
-      ? (s.price + chosenPips * s.pip_size).toFixed(s.dec)
-      : (s.price - chosenPips * s.pip_size).toFixed(s.dec);
-  }
-
-  var cd = getCountdownInfo(s.entry_hour, s.end_hour);
-  box.style.display = "block";
-  box.className = "alert-box " + (s.signal === "BUY" ? "buy pulse-buy" : "pulse-sell");
-  if (cd.status === "EXPIRED") box.className = "alert-box expired-box";
-
-  var col = s.signal === "BUY" ? "var(--green)" : "var(--red)";
-  document.getElementById("alertTitle").innerHTML =
-    '🔥 ANIQ SIGNAL: ' + s.name + ' — <span style="color:' + col + '">' + s.signal + ' (ball ' + s.score + ')</span>';
-  document.getElementById("alertMenu").innerHTML =
-    '📌 Menyu: <b>' + s.menu_type + '</b>';
-  document.getElementById("alertPrices").innerHTML =
-    '🎯 Kirish: <b>' + s.price + '</b> <button class="copy-tag" onclick="copyNum(\'' + s.price + '\',\'Kirish\')">📋</button> | ' +
-    'TP: <b style="color:var(--green)">' + syncTp + '</b> <button class="copy-tag" onclick="copyNum(\'' + syncTp + '\',\'TP\')">📋</button> | ' +
-    'SL: <b style="color:var(--red)">' + s.sl + '</b> <button class="copy-tag" onclick="copyNum(\'' + s.sl + '\',\'SL\')">📋</button>';
-  document.getElementById("alertTimes").innerHTML =
-    '⏰ Kirish: <b>' + s.entry_hour + '</b> ➔ Tugash: <b>' + s.end_hour + '</b> <span class="timer-pill">⏳ ' + cd.text + ' qoldi</span>';
-
-  var warnEl = document.getElementById("alertWarn");
-  if (cd.status === "EXPIRED") {
-    warnEl.innerHTML = '<div class="stop-banner">⛔ SIGNAL VAQTI TUGADI (' + s.end_hour + ') — ENDI KIRILMASIN!</div>';
-    if (lastSpokenKey !== sigKey + "_EXP") {
-      lastSpokenKey = sigKey + "_EXP";
-      speakText("Внимание! Время сигнала по " + s.name + " истекло. Не входить!");
-    }
-  } else if (cd.status === "WARN") {
-    warnEl.innerHTML = '<div class="warn-banner">⚠️ DIQQAT: TUGASHIGA 5 DAQIQA QOLDI! YANGI BITIM OCHMANG!</div>';
-    if (lastSpokenKey !== sigKey + "_WARN") {
-      lastSpokenKey = sigKey + "_WARN";
-      speakText("Внимание! До закрытия сигнала " + s.name + " осталось 5 минут.");
-    }
-  } else {
-    warnEl.innerHTML = (s.live_pips && s.live_pips >= 30)
-      ? '<div style="background:#102a20; border:1px solid var(--green); color:var(--green); padding:5px; border-radius:6px; font-size:11px; font-weight:800; margin-top:6px; text-align:center;">🛡️ +' + s.live_pips + ' PIPS FOYDA! SL ni kirish narxiga (' + s.price + ') ko\'chiring!</div>'
-      : "";
-    if (lastSpokenKey !== sigKey) {
-      lastSpokenKey = sigKey;
-      speakText("Новый сигнал " + s.signal + " по " + s.name + ". " + s.menu_type);
-    }
+function renderSession(session, power) {
+  document.getElementById("sessionName").textContent = session;
+  var dots = document.querySelectorAll(".session-dot");
+  for (var i = 0; i < dots.length; i++) {
+    dots[i].classList.toggle("active", i <= power);
   }
 }
 
-function renderMain() {
-  var box = document.getElementById("mainContent");
-  if (!allAssets.length) {
-    box.innerHTML = '<div class="section-box" style="text-align:center; color:var(--muted); font-size:12px;">⏳ Bozor ma\'lumotlari yuklanmoqda...</div>';
-    return;
-  }
+function renderStats() {
+  document.getElementById("statTotal").textContent = stats.total || 0;
+  document.getElementById("statWinrate").textContent = (stats.winrate || 0) + "%";
+  document.getElementById("statPips").textContent = (stats.total_pips || 0);
+}
 
-  if (currentTab === "fibo") {
-    var htmlF = '<div class="section-box"><div class="sec-head"><span>📐 FIBONACCI 61.8% OLTIN ZONA + TRENDLINE</span></div>';
-    for (var i = 0; i < allAssets.length; i++) {
-      var a = allAssets[i];
-      var f = a.fib || {};
-      var tl = f.trendline || {};
-      var zBadge = f.in_golden_zone
-        ? '<span class="badge buy">🔥 61.8% ZONADA!</span>'
-        : '<span class="badge fibo">' + (f.limit_type || 'LIMIT') + ' KUTILMOQDA</span>';
-      htmlF += '<div class="sig-card fibo">' +
-        '<div style="display:flex; justify-content:space-between; align-items:center;">' +
-          '<b style="font-size:13.5px;">' + a.name + '</b>' + zBadge +
-        '</div>' +
-        '<div style="font-size:11px; color:#60a5fa; margin:4px 0; font-weight:700;">📉 Kanal: ' + (tl.channel_dir || '') + ' | Jonli: <b style="color:#fff">' + a.live_price + '</b></div>' +
-        '<div class="fibo-grid">' +
-          '<div>🎯 <b>1-Order (61.8%):</b><br><b style="color:var(--gold)">' + f.limit_entry + '</b> <button class="copy-tag" onclick="copyNum(\'' + f.limit_entry + '\',\'Fibo 61.8\')">📋</button></div>' +
-          '<div>🛡️ <b>2-Order (78.6%):</b><br><b>' + f.extra_limit_1 + '</b> <button class="copy-tag" onclick="copyNum(\'' + f.extra_limit_1 + '\',\'Fibo 78.6\')">📋</button></div>' +
-          '<div>✅ <b>TP1 (0.0%):</b><br><b style="color:var(--green)">' + f.limit_tp1 + ' (+' + f.tp_pips + 'p)</b> <button class="copy-tag" onclick="copyNum(\'' + f.limit_tp1 + '\',\'TP1\')">📋</button></div>' +
-          '<div>🚀 <b>TP2 (161.8%):</b><br><b style="color:var(--green)">' + f.limit_tp2 + '</b> <button class="copy-tag" onclick="copyNum(\'' + f.limit_tp2 + '\',\'TP2\')">📋</button></div>' +
-          '<div>🛑 <b>SL (100% orti):</b><br><b style="color:var(--red)">' + f.limit_sl + ' (-' + f.sl_pips + 'p)</b> <button class="copy-tag" onclick="copyNum(\'' + f.limit_sl + '\',\'SL\')">📋</button></div>' +
-          '<div>🧱 <b>3-Order (88.6%):</b><br><b>' + f.extra_limit_2 + '</b> <button class="copy-tag" onclick="copyNum(\'' + f.extra_limit_2 + '\',\'Fibo 88.6\')">📋</button></div>' +
-        '</div>' +
-      '</div>';
-    }
-    htmlF += '</div>';
-    box.innerHTML = htmlF;
-    return;
-  }
+function renderAssets() {
+  var container = document.getElementById("assetsContainer");
+  var alertContainer = document.getElementById("alertContainer");
+  container.innerHTML = "";
+  alertContainer.innerHTML = "";
+  var activeCount = 0;
 
-  if (currentTab === "written") {
-    var lines = allAssets.map(function(a) {
-      var dir = a.signal === "WAIT" ? "KUTISH (Aniq impuls yo'q)" : a.signal + " (ball " + a.score + ")";
-      var f = a.fib || {};
-      return "📌 " + a.name + "\n• Holat: " + dir + "\n• Bo'lim: " + a.menu_type + "\n• Kirish: " + a.price + " | Jonli: " + a.live_price + "\n• Maqsad (TP): " + a.tp + " (+" + a.tp_pips + " pips)\n• Himoya (SL): " + a.sl + " (-" + a.sl_pips + " pips)\n• Fibo 61.8% Limit: " + (f.limit_type || "") + " @ " + (f.limit_entry || "") + "\n• Vaqt: " + a.entry_hour + " — " + a.end_hour + " UZB";
-    }).join("\n\n------------------\n\n");
-    var fullTxt = "📊 XM GOLD & BTC YOZMA ANALIZ\n\n" + (lines || "Ma'lumot yuklanmoqda...");
-    box.innerHTML = '<div class="section-box"><div class="sec-head"><span>📝 YOZMA ANALIZ VA TAYYOR SIGNAL</span></div><div class="written-box">' + fullTxt + '</div><button class="tg-send-btn" onclick="sendWrittenToTg(document.querySelector(\'.written-box\').innerText)">📨 TELEGRAMGA YUBORISH</button></div>';
-    return;
-  }
+  for (var i = 0; i < allAssets.length; i++) {
+    var a = allAssets[i];
+    if (a.signal !== "WAIT" && a.mode !== "CLOSED") activeCount++;
 
-  if (currentTab === "history") {
-    if (!historyList.length) {
-      box.innerHTML = '<div class="section-box" style="text-align:center; color:var(--muted); font-size:12px;">Hali bitimlar tarixi bo\'sh. Signal kelganda "BITIMGA KIRDIM" tugmasini bosing.</div>';
-      return;
-    }
-    var totalPips = historyList.reduce(function(acc, x) { return acc + (Number(x.pips) || 0); }, 0);
-    var htmlH = '<div class="section-box"><div class="sec-head"><span>📜 TARIX (' + historyList.length + ' ta bitim)</span><span style="color:var(--green)">Maqsad: +' + totalPips + 'p</span></div>';
-    for (var j = 0; j < historyList.length; j++) {
-      var h = historyList[j];
-      htmlH += '<div class="sig-card ' + (h.signal === 'BUY' ? 'buy' : 'sell') + '">' +
-        '<div style="font-weight:800; font-size:12.5px;">' + h.name + ' — ' + h.signal + ' <span style="float:right; color:var(--muted); font-size:11px;">' + h.time + '</span></div>' +
-        '<div style="font-size:11px; color:var(--gold); margin:3px 0;">' + h.menu + '</div>' +
-        '<div style="font-size:11.5px;">Kirish: <b>' + h.price + '</b> | TP: <b>' + h.tp + '</b> | SL: <b>' + h.sl + '</b></div>' +
-      '</div>';
-    }
-    htmlH += '</div>';
-    box.innerHTML = htmlH;
-    return;
-  }
+    var badgeClass = "badge-wait";
+    var badgeText = "KUZATUVDA";
+    if (a.mode === "NEW") { badgeClass = "badge-new"; badgeText = "🔥 YANGI SIGNAL"; }
+    else if (a.signal === "BUY") { badgeClass = "badge-buy"; badgeText = "BUY"; }
+    else if (a.signal === "SELL") { badgeClass = "badge-sell"; badgeText = "SELL"; }
+    else if (a.mode === "HOLD" || a.mode === "WARN_5M" || a.mode === "WARN_10M") { badgeClass = a.signal === "BUY" ? "badge-buy" : "badge-sell"; badgeText = a.mode; }
+    else if (a.mode === "CLOSE_NOW") { badgeClass = "badge-sell"; badgeText = "YOPILDI"; }
 
-  if (currentTab === "traders") {
-    var htmlT = '<div class="section-box"><div class="sec-head"><span>🐋 YIRIK VA TOP TREYDERLAR OQIMI</span><span style="font-size:10px;color:var(--green)">● BINANCE REAL-TIME</span></div>';
-    for (var k = 0; k < allAssets.length; k++) {
-      var at = allAssets[k];
-      var pCol = (at.trader_pips || 0) >= 0 ? "var(--green)" : "var(--red)";
-      var pSign = (at.trader_pips || 0) > 0 ? "+" : "";
-      var activeLine = (at.trader_signal === "BUY" || at.trader_signal === "SELL")
-        ? '<div style="font-size:11.5px; margin:3px 0;">Kirgan narx: <b>' + at.trader_entry + '</b> | Joriy: <b style="color:' + pCol + '">' + pSign + at.trader_pips + ' pips</b></div>'
-        : '';
-      var statusBadge = (at.trader_signal === "BUY") ? '<span class="badge buy">🐋 KIRDI BUY</span>' :
-                        (at.trader_signal === "SELL") ? '<span class="badge sell">🐋 KIRDI SELL</span>' :
-                        '<span class="badge wait">KUZATUVDA</span>';
-      htmlT += '<div class="sig-card ' + (at.trader_signal === 'BUY' ? 'buy' : (at.trader_signal === 'SELL' ? 'sell' : '')) + '">' +
-        '<div style="display:flex; justify-content:space-between; align-items:center;">' +
-          '<b style="font-size:13px;">' + at.name + '</b>' + statusBadge +
-        '</div>' +
-        '<div style="font-size:12px; margin:4px 0; color:var(--gold);">' + at.trader_status + '</div>' +
-        activeLine +
-        '<div style="font-size:11.5px;">Xaridorlar (BUY): <b style="color:var(--green)">' + at.trader_buy_pct + '%</b> | Sotuvchilar (SELL): <b style="color:var(--red)">' + at.trader_sell_pct + '%</b></div>' +
-        '<div style="background:#12161f; border:1px solid var(--border); border-radius:6px; padding:5px; margin-top:5px; font-size:11px; display:flex; justify-content:space-around;">' +
-          '<div>🟢 Kirish: <b style="color:#fff">' + at.trader_enter_hour + '</b></div>' +
-          '<div>🔴 Chiqish: <b style="color:#fff">' + at.trader_exit_hour + '</b></div>' +
-        '</div>' +
-      '</div>';
-    }
-    htmlT += '</div>';
-    box.innerHTML = htmlT;
-    return;
-  }
+    var pipsColor = (a.live_pips || 0) >= 0 ? "green" : "red";
+    var pipsSign = (a.live_pips || 0) > 0 ? "+" : "";
 
-  var list = allAssets;
-  if (currentTab === "super") list = allAssets.filter(function(a) { return a.menu_type.indexOf("300+") !== -1; });
-  if (currentTab === "bank") list = allAssets.filter(function(a) { return a.menu_type.indexOf("BANKLAR") !== -1; });
-  if (currentTab === "sniper") list = allAssets.filter(function(a) { return a.menu_type.indexOf("SNAYPER") !== -1; });
-  if (currentTab === "fast") list = allAssets.filter(function(a) { return a.menu_type.indexOf("TEZKOR") !== -1; });
+    var html = '<div class="asset-card">';
+    html += '<div class="asset-header"><div class="asset-name">' + a.name + '</div><div class="asset-badge ' + badgeClass + '">' + badgeText + '</div></div>';
 
-  if (!list.length) {
-    box.innerHTML = '<div class="section-box" style="text-align:center; color:var(--muted); font-size:12px;">Bu menyuda hozircha faol signal yo\'q. Bozor kuzatilmoqda...</div>';
-    return;
-  }
+    html += '<div class="price-row">';
+    html += '<div class="price-box"><div class="price-lbl">KIRISH</div><div class="price-val gold">' + a.price + '</div></div>';
+    html += '<div class="price-box"><div class="price-lbl">TP</div><div class="price-val green">' + a.tp + '</div></div>';
+    html += '<div class="price-box"><div class="price-lbl">SL</div><div class="price-val red">' + a.sl + '</div></div>';
+    html += '</div>';
 
-  var pipOptions = [100, 200, 300, 500];
-  var htmlS = '<div class="section-box"><div class="sec-head"><span>📡 GOLD & BITCOIN ANIQ SIGNALLAR</span></div>';
-  for (var m = 0; m < list.length; m++) {
-    var item = list[m];
-    var cd = item.signal !== "WAIT" ? getCountdownInfo(item.entry_hour, item.end_hour) : { status: "WAIT", text: "" };
-    var cls = cd.status === "EXPIRED" ? "expired" : (item.signal === "BUY" ? "buy" : (item.signal === "SELL" ? "sell" : ""));
-    var bCls = item.signal === "BUY" ? "buy" : (item.signal === "SELL" ? "sell" : "wait");
-    var pipsColor = (item.live_pips || 0) >= 0 ? "var(--green)" : "var(--red)";
-    var chosenPips = selectedPipsMap[item.yf] || item.tp_pips;
+    html += '<div class="pips-row">';
+    html += '<div class="pips-chip">TP: <b style="color:var(--green)">+' + a.tp_pips + 'p</b></div>';
+    html += '<div class="pips-chip">SL: <b style="color:var(--red)">-' + a.sl_pips + 'p</b></div>';
+    html += '<div class="pips-chip">Jonli: <b style="color:var(--' + pipsColor + ')">' + pipsSign + (a.live_pips || 0) + 'p</b></div>';
+    html += '</div>';
 
-    var calcTp = item.tp;
-    if (chosenPips !== item.tp_pips && item.signal !== "WAIT") {
-      calcTp = item.signal === "BUY"
-        ? (item.price + chosenPips * item.pip_size).toFixed(item.dec)
-        : (item.price - chosenPips * item.pip_size).toFixed(item.dec);
-    }
-
-    var pipChips = "";
-    if (item.signal !== "WAIT") {
-      pipChips = '<div class="pip-row">';
-      for (var p = 0; p < pipOptions.length; p++) {
-        var pv = pipOptions[p];
-        pipChips += '<div class="pip-chip ' + (chosenPips === pv ? 'active' : '') + '" onclick="setCustomPips(\'' + item.yf + '\', ' + pv + ')">' + pv + ' pips</div>';
+    // Trader flow
+    if (a.trader && a.trader.trader_buy_pct) {
+      html += '<div class="trader-bar">';
+      html += '<div class="trader-title">🐋 SMART MONEY (' + (a.trader.trader_source || 'BYBIT') + ')</div>';
+      html += '<div class="trader-row">';
+      html += '<div class="trader-pct" style="color:var(--green)">' + a.trader.trader_buy_pct + '%</div>';
+      html += '<div class="trader-bar-bg"><div class="trader-bar-fill" style="width:' + a.trader.trader_buy_pct + '%"></div></div>';
+      html += '<div class="trader-pct" style="color:var(--red)">' + a.trader.trader_sell_pct + '%</div>';
+      html += '</div>';
+      if (a.trader.trader_status !== "KUZATUVDA") {
+        html += '<div style="font-size:10px; color:var(--gold); margin-top:4px; font-weight:700;">' + a.trader.trader_status + ' @ ' + a.trader.trader_entry + ' → ' + a.trader.trader_exit_hour + '</div>';
       }
-      pipChips += '</div>';
+      html += '</div>';
     }
 
-    var livePipsTxt = "";
-    if (item.signal !== "WAIT") {
-      var lp = item.live_pips || 0;
-      livePipsTxt = '(<b style="color:' + pipsColor + '">' + (lp > 0 ? '+' : '') + lp + 'p</b>)';
+    html += '<div class="timer-row">';
+    html += '<div><span class="timer-label">Sessiya:</span> <span class="timer-value">' + a.session + '</span></div>';
+    html += '<div><span class="timer-label">Ball:</span> <span class="timer-value" style="color:var(--gold)">' + (a.accuracy || 0) + '%</span></div>';
+    html += '</div>';
+
+    if (a.report) {
+      html += '<div class="report-box">' + a.report + '</div>';
     }
 
-    htmlS += '<div class="sig-card ' + cls + '">' +
-      '<div style="display:flex; justify-content:space-between; align-items:center;">' +
-        '<b style="font-size:13.5px;">' + item.name + '</b>' +
-        '<span class="badge ' + bCls + '">' + (item.closed ? 'YOPIQ' : item.signal + ' (' + item.score + ')') + '</span>' +
-      '</div>' +
-      '<div style="font-size:11.5px; color:var(--gold); margin:4px 0; font-weight:700;">' + item.menu_type + '</div>' +
-      '<div style="font-size:12px; margin-bottom:4px;">' +
-        'Kirish: <b>' + item.price + '</b> <button class="copy-tag" onclick="copyNum(\'' + item.price + '\',\'Kirish\')">📋</button> | ' +
-        'Jonli: <b>' + item.live_price + '</b> ' + livePipsTxt +
-      '</div>' +
-      '<div style="font-size:11.5px;">' +
-        'TP: <b style="color:var(--green)">' + calcTp + ' (+' + chosenPips + 'p)</b> <button class="copy-tag" onclick="copyNum(\'' + calcTp + '\',\'TP\')">📋</button> | ' +
-        'SL: <b style="color:var(--red)">' + item.sl + ' (-' + item.sl_pips + 'p)</b> <button class="copy-tag" onclick="copyNum(\'' + item.sl + '\',\'SL\')">📋</button>' +
-      '</div>' +
-      pipChips +
-      '<div style="font-size:11px; color:var(--muted); margin-top:6px;">' +
-        '⏰ Kirish: <b style="color:#fff">' + item.entry_hour + '</b> ➔ Tugash: <b style="color:#fff">' + item.end_hour + '</b> ' +
-        (cd.text ? '<span class="timer-pill">⏳ ' + cd.text + '</span>' : '') +
-      '</div>' +
-      (item.signal !== 'WAIT' && (item.live_pips || 0) >= 30 && cd.status === 'ACTIVE' ? '<div style="background:#102a20; border:1px solid var(--green); color:var(--green); padding:5px; border-radius:6px; font-size:11px; font-weight:800; margin-top:6px; text-align:center;">🛡️ +' + item.live_pips + ' PIPS FOYDA! SL ni kirish narxiga (' + item.price + ') ko\'chiring!</div>' : '') +
-      (cd.status === "EXPIRED" ? '<div class="stop-banner">⛔ VAQTI TUGADI (' + item.end_hour + ') — ENDI KIRILMASIN!</div>' : '') +
-      (cd.status === "WARN" ? '<div class="warn-banner">⚠️ TUGASHIGA 5 DAQIQA QOLDI — KIRISH TAVSIYA ETILMAYDI!</div>' : '') +
-    '</div>';
+    html += '</div>';
+    container.innerHTML += html;
+
+    // Alert banner for NEW signals
+    if (a.mode === "NEW" || a.mode === "PRE_5M") {
+      var alertClass = a.signal === "BUY" ? "" : "sell";
+      alertContainer.innerHTML += '<div class="alert-banner ' + alertClass + '"><div class="alert-title">🔥 ' + a.name + ' — ' + badgeText + '</div><div class="alert-details">' + a.menu_type + ' | TP: ' + a.tp + ' | SL: ' + a.sl + '</div></div>';
+    }
   }
-  htmlS += '</div>';
-  box.innerHTML = htmlS;
+
+  document.getElementById("activeCount").textContent = activeCount;
+}
+
+function renderHistory() {
+  var container = document.getElementById("historyContainer");
+  document.getElementById("historyCount").textContent = historyList.length + " ta bitim";
+  if (!historyList.length) {
+    container.innerHTML = '<div class="empty-state">Hali bitimlar yo\'q. Signal kelganda avtomatik saqlanadi.</div>';
+    return;
+  }
+  var html = "";
+  for (var i = 0; i < historyList.length; i++) {
+    var h = historyList[i];
+    var cls = h.type === "SELL" ? "sell" : "";
+    html += '<div class="history-item ' + cls + '">';
+    html += '<div class="history-header"><div class="history-asset">' + h.asset + ' — ' + h.type + '</div><div class="history-time">' + h.time + '</div></div>';
+    html += '<div class="history-details">' + h.report + '</div>';
+    html += '</div>';
+  }
+  container.innerHTML = html;
 }
 
 function fetchSignals() {
@@ -556,160 +292,19 @@ function fetchSignals() {
     .then(function(res) { return res.json(); })
     .then(function(data) {
       allAssets = data.assets || [];
-      var active = allAssets.filter(function(a) { return a.signal !== "WAIT" && !a.closed; });
-      var fiboReady = allAssets.filter(function(a) { return a.fib && a.fib.in_golden_zone; });
-      var trActive = allAssets.filter(function(a) { return a.trader_signal === "BUY" || a.trader_signal === "SELL"; });
-
-      document.getElementById("sessionTxt").textContent = data.session || "";
-      document.getElementById("clockTxt").textContent = (data.server_time || "--:--:--") + " | " + active.length + " ta tayyor signal";
-
-      document.getElementById("cntAll").textContent = active.length;
-      document.getElementById("cntSuper").textContent = active.filter(function(a) { return a.menu_type.indexOf("300+") !== -1; }).length;
-      document.getElementById("cntFibo").textContent = fiboReady.length;
-      document.getElementById("cntBank").textContent = active.filter(function(a) { return a.menu_type.indexOf("BANKLAR") !== -1; }).length;
-      document.getElementById("cntSniper").textContent = active.filter(function(a) { return a.menu_type.indexOf("SNAYPER") !== -1; }).length;
-      document.getElementById("cntFast").textContent = active.filter(function(a) { return a.menu_type.indexOf("TEZKOR") !== -1; }).length;
-      document.getElementById("cntTraders").textContent = trActive.length;
-
-      checkNewSignals();
-      updateAlertBox();
-      renderMain();
+      stats = data.stats || {};
+      document.getElementById("clockTxt").textContent = data.server_time || "--:--:--";
+      renderSession(data.session || "YUKLANMOQDA", data.session_power || 0);
+      renderStats();
+      renderAssets();
+      renderHistory();
     })
     .catch(function() {});
 }
 
-/* ===== SIGNAL BILDIRISHNOMALARI ===== */
-var notifyOn = false;
-var seenSigKeys = {};
-var firstLoadDone = false;
-var audioCtx = null;
-var wakeLock = null;
-try { notifyOn = localStorage.getItem("xm_notify_v8") === "1"; } catch (e) {}
-
-function beep(times) {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    for (var i = 0; i < times; i++) {
-      var o = audioCtx.createOscillator();
-      var g = audioCtx.createGain();
-      o.type = "sine";
-      o.frequency.value = i % 2 === 0 ? 880 : 1175;
-      g.gain.value = 0.25;
-      o.connect(g);
-      g.connect(audioCtx.destination);
-      var t0 = audioCtx.currentTime + i * 0.28;
-      o.start(t0);
-      o.stop(t0 + 0.2);
-    }
-  } catch (e) {}
-}
-
-function showSystemNotification(title, body, tag) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
-  var opts = { body: body, tag: tag, renotify: true, vibrate: [300, 150, 300, 150, 500], icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E" };
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.ready.then(function(reg) { reg.showNotification(title, opts); }).catch(function() {
-      try { new Notification(title, opts); } catch (e) {}
-    });
-  } else {
-    try { new Notification(title, opts); } catch (e) {}
-  }
-}
-
-var titleTimer = null;
-function flashTitle(msg) {
-  if (titleTimer) clearInterval(titleTimer);
-  var orig = "XM GOLD & BTC PRO — SNAYPER V8";
-  var n = 0;
-  titleTimer = setInterval(function() {
-    document.title = (n % 2 === 0) ? msg : orig;
-    n++;
-    if (n > 20 || (!document.hidden && n > 6)) { clearInterval(titleTimer); document.title = orig; }
-  }, 900);
-}
-
-function notifyNewSignal(s) {
-  var body = s.menu_type + "\nKirish: " + s.price + " | TP: " + s.tp + " | SL: " + s.sl + "\nBall: " + s.score;
-  var title = (s.signal === "BUY" ? "🟢 " : "🔴 ") + s.name + " — " + s.signal;
-  if (notifyOn) {
-    beep(4);
-    if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 500]);
-    showSystemNotification(title, body, "sig_" + s.yf);
-    flashTitle("🔔 YANGI SIGNAL: " + s.signal);
-  }
-}
-
-function checkNewSignals() {
-  var active = allAssets.filter(function(a) { return a.signal !== "WAIT" && !a.closed; });
-  for (var i = 0; i < active.length; i++) {
-    var s = active[i];
-    var key = s.yf + "_" + s.signal + "_" + s.entry_hour;
-    if (!seenSigKeys[key]) {
-      seenSigKeys[key] = true;
-      if (firstLoadDone) notifyNewSignal(s);
-    }
-  }
-  firstLoadDone = true;
-}
-
-function updateNotifyBtn() {
-  var b = document.getElementById("notifyBtn");
-  if (!b) return;
-  b.textContent = notifyOn ? "🔔 BILDIRISH YOQIQ" : "🔕 BILDIRISHNOMA";
-  b.classList.toggle("on", notifyOn);
-}
-
-function requestWakeLock() {
-  try {
-    if (navigator.wakeLock) {
-      navigator.wakeLock.request("screen").then(function(l) { wakeLock = l; }).catch(function() {});
-    }
-  } catch (e) {}
-}
-
-function enableNotify() {
-  if (notifyOn) {
-    notifyOn = false;
-    try { localStorage.setItem("xm_notify_v8", "0"); } catch (e) {}
-    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
-    updateNotifyBtn();
-    return;
-  }
-  notifyOn = true;
-  try { localStorage.setItem("xm_notify_v8", "1"); } catch (e) {}
-  beep(2);
-  if (navigator.vibrate) navigator.vibrate(200);
-  requestWakeLock();
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(function() {});
-  }
-  if ("Notification" in window && Notification.permission === "default") {
-    Notification.requestPermission().then(function() {
-      showSystemNotification("✅ Bildirishnoma yoqildi", "Yangi signal kelganda shu yerga xabar tushadi.", "test");
-    });
-  } else {
-    showSystemNotification("✅ Bildirishnoma yoqildi", "Yangi signal kelganda shu yerga xabar tushadi.", "test");
-  }
-  updateNotifyBtn();
-}
-
-document.addEventListener("visibilitychange", function() {
-  if (!document.hidden && notifyOn) requestWakeLock();
-});
-if (notifyOn && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(function() {});
-}
-updateNotifyBtn();
-/* ===== /BILDIRISHNOMALAR ===== */
-
-switchTV('OANDA:XAUUSD', document.getElementById('tvGoldBtn'));
+switchTV('OANDA:XAUUSD', document.querySelector('.tv-btn'));
 fetchSignals();
 setInterval(fetchSignals, 5000);
-setInterval(function() {
-  updateAlertBox();
-  if (currentTab !== 'written' && currentTab !== 'fibo') renderMain();
-}, 1000);
 </script>
 </body>
-    </html>
+                                                                                                       </html>
