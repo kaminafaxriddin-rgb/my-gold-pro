@@ -3,34 +3,11 @@ from datetime import datetime, timezone, timedelta
 from flask import Flask, render_template, request, jsonify, send_file
 from gtts import gTTS
 import strategy
+import database  # ✅ database ni import qilamiz
 
 app = Flask(__name__)
 
-HISTORY = []
-STATS_FILE = "/tmp/stats.json"
 CACHE = {"ts": 0, "assets": []}
-
-def load_history():
-    global HISTORY
-    try:
-        with open(STATS_FILE, "r", encoding="utf-8") as f:
-            HISTORY = json.load(f)[-300:]
-    except Exception:
-        HISTORY = []
-
-def get_stats():
-    n = len(HISTORY)
-    wins = sum(1 for r in HISTORY if r.get("pips", 0) > 0)
-    return {
-        "total": n,
-        "wins": wins,
-        "losses": n - wins,
-        "winrate": round(wins * 100.0 / n, 1) if n else None,
-        "total_pips": sum(r.get("pips", 0) for r in HISTORY),
-        "last": HISTORY[-5:][::-1]
-    }
-
-load_history()
 
 def get_bank_session(now_uz):
     wd, hr = now_uz.weekday(), now_uz.hour
@@ -174,9 +151,13 @@ def health():
 def signals_all():
     now_uz = datetime.now(timezone(timedelta(hours=5)))
     valid = get_latest_assets(force=True)
+    
+    # ✅ database.py dagi get_stats() ni ishlatamiz
+    stats = database.get_stats()
+    
     return jsonify({
         "assets": valid,
-        "stats": get_stats(),
+        "stats": stats,
         "server_time": now_uz.strftime("%H:%M:%S"),
         "session": get_bank_session(now_uz)
     })
