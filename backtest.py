@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""
+backtest.py — strategiyani tarixiy ma'lumotda sinash (jonli signal bilan bir xil qoidalar).
+
+Ishlatish (internet kerak, kompyuteringizda yoki Render Shell'da):
+    python backtest.py gold 55
+    python backtest.py btc 55
+    python backtest.py gold 55 min_score=8 ext_max_atr=1.5      # chegaralarni o'zgartirib sinash
+
+Eslatma: Yahoo 5 daqiqalik va 15 daqiqalik ma'lumotni faqat oxirgi ~60 kun uchun beradi.
+Natija o'tmishdagi ko'rsatkich; kelajakda shunday bo'lishini kafolatlamaydi.
+"""
+import sys
+import json
+import bisect
+import urllib.request
+from datetime import datetime, timezone, timedelta
+
+import strategy
+
+ASSETS = {
+    "gold": {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "min_sl": 60, "spread_pips": 3},
+    "btc": {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "min_sl": 120, "spread_pips": 30},
+}
+UZ = timezone(timedelta(hours=5))
+
+
+def fetch_candles(symbol, interval, rng):
+    last = None
+    for host in ("query1", "query2"):
+        try:
+            url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}?interval={interval}&range={rng}"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                raw = json.loads(r.read().decode())
+            res = raw["chart"]["result"][0]
+            ts, q = res["timestamp"], res["indicators"]["quote"][0]
+            out = []
+            for i in range(len(ts)):
+                if None not in (q["open"][i], q["high"][i], q["low"][i], q["close"][i]):
+                    out.append([ts[i], float(q["open"][i]), float(q["high"][i]), float(q["low"][i]),
+                                float(q["close"][i]), float((q["volume"][i] or 100))])
+            return out
+        except Exception as e:
+            last = e
+    raise RuntimeError(f"Yahoo'dan olib bo'lmadi: {symbol} {interval} ({last})")
+
+
+def load_data(asset_key):
+    cfg = ASSETS[asset_key]
+    sym = cfg["yf"]
+    print("Ma'lumot yuklanmoqda...")
+    return {
+        "m15": fetch_candles(sym, "15m", "60d"),
+        "m5": fetch_candles(sym, "5m", "60d"),
+        "h1": fetch_candles(sym, "1h", "3mo"),
+        "dxy": fetch_candles("DX-Y.NYB", "15m", "60d"),
+        "tnx": fetch_candles("%5ETNX", "15m", "60d"),
+    }
+
+
+def _dir_at(series, ts):
+    tl, cl = series
+    i = bisect.bisect_right(tl, ts - 900) - 1  # faqat to'liq yopilgan shamlar
+    if i < 5:
+        return "NEUTRAL"
+    return "DOWN" if cl[i] < cl[i - 4] else ("UP" if cl[i] > cl[i - 4] else "NEUTRAL")
+
+
+def run_backtest(cfg, data, days):
+    pip, spread = cfg["pip"], cfg["spread_pips"]
+    m15, m5, h1 = data["m15"], data["m5"], data["h1"]
+    m5_ts = [c[0] for c in m5]
+    h1_ts = [c[0] for c in h1]
+    dxy = ([c[0] for c in data["dxy"]], [c[4] for c in data["dxy"]])
+    tnx = ([c[0] for c in data["tnx"]], [c[4] for c in data["tnx"]])
+    cutoff = m15[-1][0] - days * 86400
+    trades, next_free = [], 0
+
+    for i in range(70, len(m15)):
+        T = m15[i][0]
+        if T < cutoff or T < next_free:
+            continue
+        now_uz = datetime.fromtimestamp(T, UZ)
+        if strategy.market_closed_at(cfg["yf"], now_uz):
+            continue
+        price = m15[i][1]
+        stub = lambda ts: [ts, price, price, price, price, 0]
+        c15 = m15[max(0, i - 139):i] + [stub(T)]
+        j = bisect.bisect_left(m5_ts, T)
+        c5 = m5[max(0, j - 139):j] + [stub(T)]
+        hs = T - T % 3600
+        k = bisect.bisect_left(h1_ts, hs)
+        ch1 = h1[max(0, k - 139):k] + [stub(hs)]
+        macro = {"dxy_dir": _dir_at(dxy, T), "us10y_dir": _dir_at(tnx, T)}
+
+        res = strategy.decide_signal(cfg, c5, c15, ch1, price, macro, now_uz, False)
+        if res["signal"] not in ("BUY", "SELL"):
+            continue
+
+        side = res["signal"]
+        sgn = 1 if side == "BUY" else -1
+        sl_px = price - sgn * res["sl_pips"] * pip
+        tp_px = price + sgn * res["tp_pips"] * pip
+        end_ts = T + res["dur_mins"] * 60
+        outcome, exit_px, close_ts = None, price, end_ts
+        for q in range(j, len(m5)):
+            c = m5[q]
+            if c[0] >= end_ts:
+                break
+            exit_px = c[4]
+            close_ts = c[0] + 300
+            hit_sl = c[3] <= sl_px if side == "BUY" else c[2] >= sl_px
+            hit_tp = c[2] >= tp_px if side == "BUY" else c[3] <= tp_px
+            if hit_sl:                       # bir shamda ikkalasi tegsa, SL deb olamiz (ehtiyotkor)
+                outcome = "SL"
+                break
+            if hit_tp:
+                outcome = "TP"
+                break
+        if outcome == "TP":
+            pips = res["tp_pips"]
+        elif outcome == "SL":
+            pips = -res["sl_pips"]
+        else:
+            outcome = "VAQT"
+            pips = int((exit_px - price) / pip * sgn)
+        pips -= spread
+        trades.append({"ts": T, "side": side, "menu": res["menu_type"], "outcome": outcome, "pips": pips,
+                       "hour": now_uz.hour, "score": res["score10"], "rr": res["rr"]})
+        next_free = close_ts + (1800 if outcome in ("TP", "SL") else 900)
+    return trades
+
+
+def summarize(trades, title="UMUMIY"):
+    n = len(trades)
+    if not n:
+        return f"{title}: signal bo'lmadi"
+    wins = [t["pips"] for t in trades if t["pips"] > 0]
+    losses = [t["pips"] for t in trades if t["pips"] <= 0]
+    gp, gl = sum(wins), -sum(losses)
+    pf = (gp / gl) if gl > 0 else float("inf")
+    eq, peak, mdd = 0, 0, 0
+    for t in trades:
+        eq += t["pips"]
+        peak = max(peak, eq)
+        mdd = max(mdd, peak - eq)
+    return (f"{title}: {n} ta signal | yutuq {len(wins) * 100 / n:.1f}% | jami {sum(t['pips'] for t in trades):+d} pips | "
+            f"o'rtacha {sum(t['pips'] for t in trades) / n:+.1f} | profit factor {pf:.2f} | max pasayish {mdd} pips | "
+            f"TP {sum(1 for t in trades if t['outcome'] == 'TP')} SL {sum(1 for t in trades if t['outcome'] == 'SL')} "
+            f"vaqt {sum(1 for t in trades if t['outcome'] == 'VAQT')}")
+
+
+def report(trades):
+    print("\n" + summarize(trades))
+    for key in sorted({t["menu"] for t in trades}):
+        print("  " + summarize([t for t in trades if t["menu"] == key], key))
+    for s in ("BUY", "SELL"):
+        print("  " + summarize([t for t in trades if t["side"] == s], s))
+    print("\nSoat bo'yicha (Toshkent vaqti):")
+    for h in sorted({t["hour"] for t in trades}):
+        sub = [t for t in trades if t["hour"] == h]
+        print(f"  {h:02d}:00  {len(sub):3d} ta  jami {sum(t['pips'] for t in sub):+6d} pips")
+    print("\nTalqin: profit factor 1.3+ va kamida 50-100 ta signal bo'lsa, natija ishonchliroq. "
+          "Signal soni kam bo'lsa, xulosa chiqarmang.")
+
+
+if __name__ == "__main__":
+    asset = (sys.argv[1] if len(sys.argv) > 1 else "gold").lower()
+    days = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 55
+    for arg in sys.argv[2:]:
+        if "=" in arg:
+            k, v = arg.split("=", 1)
+            if k in strategy.PARAMS:
+                strategy.PARAMS[k] = float(v)
+                print(f"chegara o'zgartirildi: {k} = {v}")
+    if asset not in ASSETS:
+        sys.exit("gold yoki btc deb yozing")
+    report(run_backtest(ASSETS[asset], load_data(asset), days))
