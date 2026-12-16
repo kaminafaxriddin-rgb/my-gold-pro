@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 from flask import Flask, render_template, request, jsonify, send_file
 from gtts import gTTS
 import strategy
-import database  # ✅ database ni import qilamiz
+import database
 
 app = Flask(__name__)
 
@@ -38,14 +38,12 @@ def build_asset():
     entry = float(res.get("entry") or price)
     sl = float(res.get("sl") or 0)
     tp = float(res.get("tp") or 0)
-    pip_size = 0.1  # Gold uchun standart pip o'lchami
+    pip_size = 0.1
 
-    # Agar narx 0 bo'lsa — WAIT qilamiz, 0 ko'rsatmaymiz
     if price <= 0:
         sig = "WAIT"
         mode = "WAIT"
 
-    # SL/TP bo'sh bo'lsa — hisoblaymiz (Skrinshotga moslashtirildi: 9.0)
     if sig == "BUY" and price > 0:
         if sl <= 0: sl = round(price - 9.0, 2)
         if tp <= 0: tp = round(price + tier * pip_size, 2)
@@ -60,7 +58,6 @@ def build_asset():
     accuracy = int(res.get("accuracy") or 0) if display_sig != "WAIT" else 0
     score = f"{accuracy}%" if display_sig != "WAIT" else "KUZATUV"
 
-    # 🟢 LIVE PIPS NI TO'G'RI HISOBLASH
     live_pips = 0
     if display_sig != "WAIT" and entry > 0 and price > 0:
         if display_sig == "BUY":
@@ -95,11 +92,11 @@ def build_asset():
         "session": session,
         "price": round(entry, 2),
         "live_price": round(price, 2),
-        "live_pips": live_pips,  # ✅ Endi to'g'ri hisoblanadi
+        "live_pips": live_pips,
         "tp": round(tp, 2),
         "sl": round(sl, 2),
         "tp_pips": tier,
-        "sl_pips": round(abs(entry - sl) / pip_size, 1) if entry > 0 and sl > 0 else 90,  # ✅ SL pips ham dinamik
+        "sl_pips": round(abs(entry - sl) / pip_size, 1) if entry > 0 and sl > 0 else 90,
         "pip_size": pip_size,
         "dec": 2,
         "entry_hour": now_uz.strftime("%H:%M"),
@@ -147,14 +144,15 @@ def index():
 def health():
     return jsonify({"ok": True})
 
+@app.route('/sw.js')
+def sw_js():
+    return send_file('sw.js', mimetype='application/javascript')
+
 @app.route('/signals_all')
 def signals_all():
     now_uz = datetime.now(timezone(timedelta(hours=5)))
     valid = get_latest_assets(force=True)
-    
-    # ✅ database.py dagi get_stats() ni ishlatamiz
     stats = database.get_stats()
-    
     return jsonify({
         "assets": valid,
         "stats": stats,
