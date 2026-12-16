@@ -70,7 +70,7 @@ def build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz,
         f"VAQT (TOSHKENT): {now_uz.strftime('%H:%M')}\nJORIY SPOT NARX (XM): {price}\n8 QAVATLI FILTR: {passed}/8 TASDIQ\n"
         f"ASOSIY YO'NALISH: {trend}\nBOZOR KUCHI: {power} (ADX: {round(adx, 1)})\nRSI ({round(rsi_m15, 1)}): {rsi_state}\n"
         f"SHU SONGACHA BORADI: {max_target} (~{exp_pips} PIPS)\nQAYERDAN CHIQISH KERAK: {exit_zone}\nTAVSIYA LOT: {lot} lot\n\n"
-        f"KIRISH CHEGARALARI:\nBUY: {b_ent} dan tepada\nSELL: {s_ent} dan pastda\nSTOP LOSS (60 pips): {sl_est}\n\n"
+        f"KIRISH CHEGARALARI:\nBUY: {b_ent} dan tepada\nSELL: {s_ent} dan pastda\nSTOP LOSS ({settings.STOP_LOSS_PIPS} pips): {sl_est}\n\n"
         f"NISHONLAR (TP):\n200 PIPS: {tp1}\n300 PIPS: {tp2}\n400 PIPS: {tp3}\n500 PIPS: {tp4}\n\nXULOSA:\n{summary}"
     )
 
