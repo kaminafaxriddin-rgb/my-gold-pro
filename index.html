@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SNAYPER V9 PRO — GOLD & BTC</title>
+<style>
+:root{--bg:#0a0e17;--card:#131a27;--card2:#1a2332;--bd:#2a3548;--gold:#f5b942;--gr:#00d27a;--rd:#ff4757;--pu:#a855f7;--tx:#e2e8f0;--mu:#94a3b8}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
+body{background:var(--bg);color:var(--tx);padding:10px}
+.h{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#1a2332,#0f1623);border:1px solid var(--gold);border-radius:12px;padding:12px;margin-bottom:10px}
+.t{color:var(--gold);font-weight:900;font-size:15px}.t small{display:block;color:var(--mu);font-size:10px;font-weight:600}
+.b{background:#261a20;border:1px solid var(--rd);color:#fff;padding:7px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;margin-left:5px}
+.b.on{background:#102a20;border-color:var(--gr);color:var(--gr)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;text-align:center}
+.l{font-size:9px;color:var(--mu);font-weight:700;text-transform:uppercase;margin-bottom:4px}
+.v{font-size:13px;font-weight:800}.v.gr{color:var(--gr)}.v.go{color:var(--gold)}
+.sb{background:linear-gradient(90deg,#1a2332,#0f1623);border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.sn{font-size:13px;font-weight:800;color:var(--gold)}
+.dots{display:flex;gap:3px}.dot{width:8px;height:8px;border-radius:50%;background:var(--bd)}
+.dot.on{background:var(--gr);box-shadow:0 0 8px var(--gr)}
+.wb{background:linear-gradient(135deg,#1a1f3a,#0f1623);border:1.5px solid var(--pu);border-radius:12px;padding:12px;margin-bottom:10px;text-align:center}
+.wt{font-size:10px;color:var(--mu);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.wm{font-size:22px;font-weight:900;color:var(--pu)}.ws{font-size:11px;color:var(--mu);margin-top:4px}
+.wbar{height:4px;background:var(--bd);border-radius:2px;margin-top:8px;overflow:hidden}
+.wfill{height:100%;background:linear-gradient(90deg,var(--pu),var(--gold));transition:width 1s}
+.ac{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
+.ah{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.an{font-size:14px;font-weight:800}
+.ab{padding:4px 8px;border-radius:6px;font-size:10px;font-weight:800}
+.ab.buy{background:rgba(0,210,122,.2);color:var(--gr);border:1px solid var(--gr)}
+.ab.sell{background:rgba(255,71,87,.2);color:var(--rd);border:1px solid var(--rd)}
+.ab.wait{background:rgba(148,163,184,.15);color:var(--mu);border:1px solid var(--bd)}
+.ab.new{background:rgba(245,185,66,.2);color:var(--gold);border:1px solid var(--gold);animation:p 2s infinite}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.5}}
+.pr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}
+.pb{background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:8px;text-align:center}
+.pl{font-size:9px;color:var(--mu);font-weight:700;margin-bottom:3px}
+.pv{font-size:12px;font-weight:800}
+.ch{display:flex;gap:6px;margin-bottom:8px}
+.chip{flex:1;background:var(--card2);border:1px solid var(--bd);color:var(--mu);padding:6px;border-radius:7px;font-size:10px;font-weight:700;text-align:center}
+.tb{background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:8px;margin-bottom:8px}
+.tt{font-size:10px;color:var(--mu);font-weight:700;margin-bottom:5px}
+.tr{display:flex;justify-content:space-between;align-items:center}
+.tp{font-size:12px;font-weight:800}
+.tbg{flex:1;height:6px;background:var(--bd);border-radius:3px;margin:0 8px;overflow:hidden}
+.tbf{height:100%;background:linear-gradient(90deg,var(--gr),var(--gold))}
+.pd{background:linear-gradient(135deg,#1a1f3a,#0f1623);border:1px solid var(--pu);border-radius:8px;padding:8px;margin-bottom:8px}
+.pdl{font-size:9px;color:var(--mu);font-weight:700}
+.pdv{font-size:12px;color:var(--pu);font-weight:800;margin-top:2px}
+.pdh{font-size:10px;color:var(--mu);margin-top:2px}
+.rw{display:flex;justify-content:space-between;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:8px;font-size:11px}
+.rb{background:#0f131a;border:1px solid var(--gold);border-radius:8px;padding:10px;font-size:11px;line-height:1.5;white-space:pre-line;margin-top:8px;max-height:200px;overflow-y:auto}
+.st{font-size:12px;font-weight:800;color:var(--gold);margin:12px 0 8px;display:flex;justify-content:space-between}
+.lv{font-size:9px;color:var(--gr);font-weight:700}
+.hi{background:var(--card2);border-left:3px solid var(--gr);border-radius:8px;padding:10px;margin-bottom:6px}
+.hi.sell{border-left-color:var(--rd)}
+.hh{display:flex;justify-content:space-between;margin-bottom:4px}
+.ha{font-size:12px;font-weight:800}.ht{font-size:10px;color:var(--mu)}
+.hd{font-size:11px;color:var(--mu);white-space:pre-line}
+.sg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
+.sx{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px;text-align:center}
+.sv{font-size:16px;font-weight:900;color:var(--gold)}.sl{font-size:9px;color:var(--mu);font-weight:700;margin-top:2px}
+.tv{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin-top:10px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tbtn{flex:1;background:var(--card2);border:1px solid var(--bd);color:var(--mu);padding:8px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer}
+.tbtn.on{border-color:var(--gold);color:var(--gold);background:#231f16}
+.em{text-align:center;color:var(--mu);font-size:12px;padding:20px}
+.al{background:linear-gradient(135deg,#102a20,#1a2332);border:1.5px solid var(--gr);border-radius:10px;padding:10px;margin-bottom:10px;animation:p 2s infinite}
+.al.sell{background:linear-gradient(135deg,#2a151b,#1a2332);border-color:var(--rd)}
+.alt{font-size:13px;font-weight:800;margin-bottom:4px}.ald{font-size:11px;color:var(--mu)}
+</style>
+</head>
+<body>
+<div class="h"><div class="t">SNAYPER V9 PRO<small>GOLD & BTC — SMART MONEY</small></div>
+<div><button class="b" id="nb" onclick="tn()">🔔</button><button class="b" id="vb" onclick="tv()">🔇</button></div></div>
+
+<div class="sb"><div><div class="l">BANK SESSIYASI</div><div class="sn" id="sn">Yuklanmoqda...</div></div>
+<div class="dots" id="dt"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div>
+
+<div class="wb" id="wbn"><div class="wt">⏰ KEYINGI SIGNAL OYNASI</div>
+<div class="wm" id="wtime">--:--</div><div class="ws" id="wsub">Yuklanmoqda...</div>
+<div class="wbar"><div class="wfill" id="wfill" style="width:0%"></div></div></div>
+
+<div class="g"><div class="c"><div class="l">TOSHKENT VAQTI</div><div class="v gr" id="ck">--:--:--</div></div>
+<div class="c"><div class="l">FAOL SIGNALLAR</div><div class="v go" id="ac">0</div></div></div>
+
+<div class="sg"><div class="sx"><div class="sv" id="s1">0</div><div class="sl">JAMI</div></div>
+<div class="sx"><div class="sv" style="color:var(--gr)" id="s2">0%</div><div class="sl">WINRATE</div></div>
+<div class="sx"><div class="sv" style="color:var(--gr)" id="s3">0</div><div class="sl">TOTAL PIPS</div></div></div>
+
+<div id="al"></div><div id="as"></div>
+<div class="st">📜 TARIX <span class="lv" id="hc">0 ta bitim</span></div><div id="hs"></div>
+
+<div class="tv"><div class="st" style="margin:0 0 8px">🕯️ TRADINGVIEW <span class="lv">● JONLI</span></div>
+<div class="tabs"><button class="tbtn on" onclick="tv1('OANDA:XAUUSD',this)">🥇 GOLD</button>
+<button class="tbtn" onclick="tv1('COINBASE:BTCUSD',this)">₿ BTC</button></div>
+<div id="tv" style="height:320px;border-radius:8px;overflow:hidden;border:1px solid var(--bd)"></div></div>
+
+<script>
+var A=[],S={},WD=null;
+function tv(){var b=document.getElementById("vb");b.textContent=b.classList.toggle("on")?"🔊":"🔇"}
+function tn(){var b=document.getElementById("nb");b.classList.toggle("on");b.textContent=b.classList.contains("on")?"🔔":"🔕";
+if(b.classList.contains("on")&&"Notification" in window&&Notification.permission==="default")Notification.requestPermission()}
+function tv1(s,e){document.querySelectorAll(".tbtn").forEach(x=>x.classList.remove("on"));e.classList.add("on");
+document.getElementById("tv").innerHTML='<iframe src="https://s.tradingview.com/widgetembed/?symbol='+encodeURIComponent(s)+'&interval=15&theme=dark&style=1&timezone=Asia%2FTashkent" style="width:100%;height:100%;border:none"></iframe>'}
+function rw(){if(!WD)return;var n=document.getElementById("wbn"),t=document.getElementById("wtime"),s=document.getElementById("wsub"),f=document.getElementById("wfill");
+if(WD.in_window){n.style.borderColor="var(--gr)";t.textContent="🔥 HOZIR OYNADA!";t.style.color="var(--gr)";s.textContent="8/8 filtr kuzatilmoqda...";f.style.width="100%";f.style.background="var(--gr)"}
+else{n.style.borderColor="var(--pu)";t.textContent=WD.next_window;t.style.color="var(--pu)";s.textContent="Keyingi oynaga "+WD.wait_minutes+" daqiqa qoldi";
+f.style.width=Math.max(5,Math.min(95,(15-WD.wait_minutes)/15*100))+"%";f.style.background="linear-gradient(90deg,var(--pu),var(--gold))"}}
+function ra(){var c=document.getElementById("as"),al=document.getElementById("al");c.innerHTML="";al.innerHTML="";var n=0;
+A.forEach(a=>{if(a.signal!=="WAIT"&&a.mode!=="CLOSED")n++;
+var bc="wait",bt="KUZATUVDA";
+if(a.mode==="NEW"){bc="new";bt="🔥 YANGI SIGNAL"}else if(a.signal==="BUY"){bc="buy";bt="BUY"}
+else if(a.signal==="SELL"){bc="sell";bt="SELL"}else if(a.mode==="CLOSE_NOW"){bc="sell";bt="YOPILDI"}
+else if(a.mode!=="WAIT"){bc=a.signal==="BUY"?"buy":"sell";bt=a.mode}
+var pc=(a.live_pips||0)>=0?"var(--gr)":"var(--rd)",ps=(a.live_pips||0)>0?"+":"";
+var h='<div class="ac"><div class="ah"><div class="an">'+a.name+'</div><div class="ab '+bc+'">'+bt+'</div></div>';
+h+='<div class="pr"><div class="pb"><div class="pl">KIRISH</div><div class="pv" style="color:var(--gold)">'+a.price+'</div></div>';
+h+='<div class="pb"><div class="pl">TP</div><div class="pv" style="color:var(--gr)">'+a.tp+'</div></div>';
+h+='<div class="pb"><div class="pl">SL</div><div class="pv" style="color:var(--rd)">'+a.sl+'</div></div></div>';
+h+='<div class="ch"><div class="chip">Filtr: <b style="color:var(--gold)">'+(a.passed||0)+'/8</b></div>';
+h+='<div class="chip">ADX: <b style="color:'+(a.adx>=23?"var(--gr)":"var(--rd)")+'">'+(a.adx||0)+'</b></div>';
+h+='<div class="chip">Jonli: <b style="color:'+pc+'">'+ps+(a.live_pips||0)+'p</b></div></div>';
+var t=a.trader;if(t&&t.trader_buy_pct){
+h+='<div class="tb"><div class="tt">🐋 DUNYO TREYDERLARI ('+t.trader_source+')</div>';
+h+='<div class="tr"><div class="tp" style="color:var(--gr)">'+t.trader_buy_pct+'%</div>';
+h+='<div class="tbg"><div class="tbf" style="width:'+t.trader_buy_pct+'%"></div></div>';
+h+='<div class="tp" style="color:var(--rd)">'+t.trader_sell_pct+'%</div></div>';
+h+='<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:10px">';
+h+='<div>📊 OI: <b style="color:var(--gold)">'+(t.trader_oi_mln>0?"$"+Math.round(t.trader_oi_mln)+"M":"-")+'</b></div>';
+h+='<div>💰 Fund: <b style="color:'+(t.trader_funding>0?"var(--gr)":"var(--rd)")+'">'+(t.trader_funding>=0?"+":"")+t.trader_funding+'%</b></div>';
+h+='<div style="color:'+(t.trader_whale_score>=2?"var(--gr)":t.trader_whale_score<=-2?"var(--rd)":"var(--mu)")+';font-weight:800">'+
+(t.trader_whale_score>=2?"🐋 WHALE BUY":t.trader_whale_score<=-2?"🐋 WHALE SELL":"⚖️ BALANS")+'</div></div>';
+if(t.trader_status!=="KUZATUVDA")h+='<div style="font-size:11px;color:var(--gold);margin-top:5px;font-weight:800;text-align:center;border-top:1px solid var(--bd);padding-top:5px">'+
+t.trader_status+' @ '+t.trader_entry+' → '+t.trader_exit_hour+' | '+(t.trader_pips>0?"+":"")+t.trader_pips+'p</div>';
+h+='</div>'}
+if(a.predict){h+='<div class="pd"><div class="pdl">🎯 SIGNAL QACHON KELADI?</div><div class="pdv">'+a.predict+'</div>';
+h+='<div class="pdh">'+(a.predict_hint||"")+'</div>';
+if(a.window)h+='<div class="pdh" style="color:var(--pu);font-weight:700;margin-top:3px">⏰ Keyingi oyna: '+a.window.next_window+' ('+a.window.wait_minutes+' daq)</div>';
+h+='</div>'}
+h+='<div class="rw"><div>Sessiya: <b>'+a.session+'</b></div><div>Ball: <b style="color:var(--gold)">'+(a.accuracy||0)+'%</b></div></div>';
+if(a.report)h+='<div class="rb">'+a.report+'</div>';
+h+='</div>';c.innerHTML+=h;
+if(a.mode==="NEW"||a.mode==="PRE_5M")al.innerHTML+='<div class="al '+(a.signal==="SELL"?"sell":"")+'"><div class="alt">🔥 '+a.name+' — '+bt+'</div><div class="ald">'+a.menu_type+' | TP: '+a.tp+' | SL: '+a.sl+'</div></div>'});
+document.getElementById("ac").textContent=n}
+function fetch2(){fetch("/signals_all").then(r=>r.json()).then(d=>{A=d.assets||[];S=d.stats||{};
+if(A.length&&A[0].window)WD=A[0].window;
+document.getElementById("ck").textContent=d.server_time||"--:--:--";
+document.getElementById("sn").textContent=d.session||"YUKLANMOQDA";
+document.querySelectorAll(".dot").forEach((x,i)=>x.classList.toggle("on",i<=(d.session_power||0)));
+document.getElementById("s1").textContent=S.total||0;
+document.getElementById("s2").textContent=(S.winrate||0)+"%";
+document.getElementById("s3").textContent=S.total_pips||0;
+rw();ra();
+var h=document.getElementById("hs");document.getElementById("hc").textContent=(S.total||0)+" ta bitim";
+if(!S.last||!S.last.length){h.innerHTML='<div class="em">Hali bitimlar yo\'q. Signal kelganda avtomatik saqlanadi.</div>'}
+else h.innerHTML=S.last.map(x=>'<div class="hi '+(x.type==="SELL"?"sell":"")+'"><div class="hh"><div class="ha">'+x.asset+' — '+x.type+'</div><div class="ht">'+x.time+'</div></div><div class="hd">'+x.report+'</div></div>').join("")
+})}
+fetch2();setInterval(fetch2,5000);setInterval(rw,1000);
+</script>
+</body>
+  </html>
