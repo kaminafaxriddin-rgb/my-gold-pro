@@ -8,11 +8,13 @@ def send_phone_push(title: str, message: str, priority: str = "high"):
     try:
         s, d = chr(47), chr(46)
         url = "https:" + s + s + "ntfy" + d + "sh" + s + settings.NTFY_TOPIC
-        requests.post(url, data=message.encode("utf-8"), headers={"Title": title.encode("utf-8"), "Priority": priority}, timeout=5)
+        requests.post(url, data=message.encode("utf-8"),
+                      headers={"Title": title.encode("utf-8"), "Priority": priority}, timeout=5)
     except:
         pass
 
 def get_live_spot_candles():
+    """Yahoo GC=F shamlar + Swissquote jonli spot narx"""
     live_price = None
     s, d = chr(47), chr(46)
     try:
@@ -22,33 +24,18 @@ def get_live_spot_candles():
     except:
         pass
     try:
-        kb = "https:" + s + s + "api" + d + "kraken" + d + "com" + s + "0" + s + "public" + s + "OHLC?pair=PAXGUSD&interval="
-        r15 = list(requests.get(kb + "15", timeout=6).json()["result"].values())[0]
-        r1h = list(requests.get(kb + "60", timeout=6).json()["result"].values())[0]
-        r5 = list(requests.get(kb + "5", timeout=6).json()["result"].values())[0]
-        def k_df(raw):
-            df = pd.DataFrame(raw, columns=["t","Open","High","Low","Close","vwap","vol","cnt"])
-            for c in ["Open", "High", "Low", "Close"]: df[c] = df[c].astype(float)
-            return df.tail(250).reset_index(drop=True)
-        df_m15, df_h1, df_m5 = k_df(r15), k_df(r1h), k_df(r5)
-        if not df_m5.empty and live_price:
-            diff = live_price - float(df_m5["Close"].iloc[-1])
-            for df in [df_m15, df_h1, df_m5]:
-                for c in ["Open", "High", "Low", "Close"]: df[c] = df[c] + diff
-        return df_h1, df_m15, df_m5
-    except:
-        pass
-    try:
         df_h1 = yf.download("GC=F", period="15d", interval="1h", progress=False)
         df_m15 = yf.download("GC=F", period="5d", interval="15m", progress=False)
         df_m5 = yf.download("GC=F", period="2d", interval="5m", progress=False)
         for df in [df_h1, df_m15, df_m5]:
-            if isinstance(df.columns, pd.MultiIndex): df.columns = df.columns.get_level_values(0)
+            if isinstance(df.columns, pd.MultiIndex):
+                df.columns = df.columns.get_level_values(0)
             df["t"] = [int(ts.timestamp()) for ts in df.index]
         if not df_m5.empty and live_price:
             diff = live_price - float(df_m5["Close"].iloc[-1])
             for df in [df_m15, df_h1, df_m5]:
-                for c in ["Open", "High", "Low", "Close"]: df[c] = df[c] + diff
+                for c in ["Open", "High", "Low", "Close"]:
+                    df[c] = df[c] + diff
         return df_h1.reset_index(drop=True), df_m15.reset_index(drop=True), df_m5.reset_index(drop=True)
     except:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
@@ -83,23 +70,37 @@ def build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz,
         f"NISHONLAR (TP):\n200 PIPS: {tp1}\n300 PIPS: {tp2}\n400 PIPS: {tp3}\n500 PIPS: {tp4}\n\nXULOSA:\n{summary}"
     )
 
-def run_sniper_engine(balance: float):
+def run_sniper_engine(balance: float = 1000.0):
     now_uz = datetime.now(pytz.timezone(settings.TIMEZONE))
+
+    # 1. Bozor yopiqligi
+    if now_uz.weekday() in settings.MARKET_CLOSED_DAYS or (now_uz.weekday() == 4 and now_uz.hour >= 23) or (now_uz.weekday() == 0 and now_uz.hour < 3):
+        msg = "🛌 Bozor yopiq (dam olish kuni). Dushanba 03:00 UZB da ochiladi."
+        return {"signal": "WAIT", "mode": "CLOSED", "tier": 0, "accuracy": 0, "report": msg, "written": msg, "price": 0, "sess": "DAM OLISH"}
+
     df_h1, df_m15, df_m5 = get_live_spot_candles()
     if df_h1.empty or df_m15.empty or df_m5.empty:
         msg = "Server bozor bilan qayta bog'lanmoqda (5 soniya kuting)..."
-        return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": msg, "written": msg}
+        return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": msg, "written": msg, "price": 0, "sess": ""}
+
     price = round(float(df_m5['Close'].iloc[-1]), 2)
-    rsi_m5 = ta.momentum.rsi(df_m5['Close'], window=14).iloc[-1]
-    macd_m5 = ta.trend.macd_diff(df_m5['Close']).iloc[-1]
-    ema50 = ta.trend.ema_indicator(df_h1['Close'], window=50).iloc[-1]
-    ema200 = ta.trend.ema_indicator(df_h1['Close'], window=200).iloc[-1]
-    ema20_series = ta.trend.ema_indicator(df_m15['Close'], window=20)
+
+    # 2. Indikatorlar (NaN himoyasi)
+    rsi_m5 = ta.momentum.rsi(df_m5['Close'], window=14).fillna(50).iloc[-1]
+    macd_m5 = ta.trend.macd_diff(df_m5['Close']).fillna(0).iloc[-1]
+    ema50 = ta.trend.ema_indicator(df_h1['Close'], window=50).fillna(price).iloc[-1]
+    ema200 = ta.trend.ema_indicator(df_h1['Close'], window=200).fillna(price).iloc[-1]
+    ema20_series = ta.trend.ema_indicator(df_m15['Close'], window=20).fillna(price)
     ema20_m15 = ema20_series.iloc[-1]
-    adx = ta.trend.adx(df_m15['High'], df_m15['Low'], df_m15['Close'], window=14).iloc[-1]
-    rsi_m15 = ta.momentum.rsi(df_m15['Close'], window=14).iloc[-1]
-    macd_m15 = ta.trend.macd_diff(df_m15['Close']).iloc[-1]
-    atr = ta.volatility.average_true_range(df_m15['High'], df_m15['Low'], df_m15['Close'], window=14).iloc[-1]
+    adx = ta.trend.adx(df_m15['High'], df_m15['Low'], df_m15['Close'], window=14).fillna(20).iloc[-1]
+    rsi_m15 = ta.momentum.rsi(df_m15['Close'], window=14).fillna(50).iloc[-1]
+    macd_m15 = ta.trend.macd_diff(df_m15['Close']).fillna(0).iloc[-1]
+    atr = ta.volatility.average_true_range(df_m15['High'], df_m15['Low'], df_m15['Close'], window=14).fillna(1.0).iloc[-1]
+
+    # 3. Yo'nalish: trend + momentum
+    trend_up = ema50 > ema200
+    momentum_up = price > ema20_m15
+    is_up = momentum_up if adx < 20 else (trend_up and momentum_up)
 
     start_idx = max(0, len(df_m15) - 65)
     candles, ema_line = [], []
@@ -112,20 +113,30 @@ def run_sniper_engine(balance: float):
 
     c_open, c_close = float(df_m15['Open'].iloc[-1]), float(df_m15['Close'].iloc[-1])
     c_high, c_low = float(df_m15['High'].iloc[-1]), float(df_m15['Low'].iloc[-1])
-    body, is_up = abs(c_close - c_open), ema50 > ema200
+    body = abs(c_close - c_open)
     sess = "NYU-YORK" if 17 <= now_uz.hour <= 23 else ("LONDON" if 12 <= now_uz.hour < 17 else "OSIYO")
     tr_str = "BUY" if is_up else "SELL"
     target_pips, tier_title = detect_signal_tier(adx, atr)
     max_target = round(price + (target_pips * 0.1), 2) if is_up else round(price - (target_pips * 0.1), 2)
     exit_zone = round(price + ((target_pips - 30) * 0.1), 2) if is_up else round(price - ((target_pips - 30) * 0.1), 2)
-    base_ui = {"price": price, "sess": sess, "trend": tr_str, "candles": candles, "ema": ema_line, "b_ent": round(price+0.6,2), "s_ent": round(price-0.6,2), "tp": max_target}
+    base_ui = {"price": price, "sess": sess, "trend": tr_str, "candles": candles, "ema": ema_line,
+               "b_ent": round(price+0.6,2), "s_ent": round(price-0.6,2), "tp": max_target}
 
+    # 4. RSI TO'G'RILANDI
+    rsi_ok = (is_up and 50 <= rsi_m15 <= 70) or (not is_up and 30 <= rsi_m15 <= 50)
+
+    # 5. passed — 8 haqiqiy shart
     passed = sum([
-        True, (is_up and price > ema20_m15) or (not is_up and price < ema20_m15), adx >= 23, body <= (atr * 2.5),
-        (body / max(0.01, c_high - c_low)) >= 0.45, (is_up and 32 <= rsi_m15 <= 54) or (not is_up and 46 <= rsi_m15 <= 68),
+        adx >= 23,
+        (is_up and price > ema20_m15) or (not is_up and price < ema20_m15),
+        body <= (atr * 2.5),
+        (body / max(0.01, c_high - c_low)) >= 0.45,
+        rsi_ok,
         (is_up and macd_m15 > 0 and macd_m5 > 0) or (not is_up and macd_m15 < 0 and macd_m5 < 0),
-        (is_up and c_close > c_open) or (not is_up and c_close < c_open)
+        (is_up and c_close > c_open) or (not is_up and c_close < c_open),
+        (is_up and ema50 > ema200) or (not is_up and ema50 < ema200)
     ])
+
     lot = round(max(0.01, (balance * (settings.RISK_PERCENT / 100)) / settings.STOP_LOSS_PIPS), 2)
     written_text = build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz, passed, max_target, exit_zone)
     min_in_candle = now_uz.minute % 15
@@ -157,29 +168,35 @@ def run_sniper_engine(balance: float):
                 rep = f"{title_msg}\nSIGNAL: {t_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_txt}\nSHU SONGACHA BORADI: {target_tp}\nQAYERDAN CHIQISH KERAK: {safe_exit} - {target_tp}\nKIRISH: {entry} -> HOZIR: {price}"
                 if last_alert != mode_name:
                     send_phone_push(title_msg, rep, prio)
+                    if mode_name == "CLOSE_NOW":
+                        database.close_active_trade()
+                        return {**active_ui, "signal": "WAIT", "mode": "CLOSED", "tier": t_pips, "accuracy": acc, "report": rep, "written": written_text, "sess": sess}
                     active["last_alert"] = mode_name
-                    with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f: json.dump(active, f, ensure_ascii=False, indent=2)
-                return {**active_ui, "signal": t_type, "mode": mode_name, "tier": t_pips, "accuracy": acc, "report": rep, "written": written_text}
+                    with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
+                        json.dump(active, f, ensure_ascii=False, indent=2)
+                return {**active_ui, "signal": t_type, "mode": mode_name, "tier": t_pips, "accuracy": acc, "report": rep, "written": written_text, "sess": sess}
         rep = f"5 DAQIQALIK NAZORAT: SAVDONI USHLAB TURING\nSIGNAL: {t_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_txt}\nSHU SONGACHA BORADI: {target_tp} ({t_pips} pips)\nQAYERDAN CHIQISH KERAK: {safe_exit}\nKIRISH: {entry} -> HOZIR: {price}\n{be_note}"
-        return {**active_ui, "signal": t_type, "mode": "HOLD", "tier": t_pips, "accuracy": 90, "report": rep, "written": written_text}
+        return {**active_ui, "signal": t_type, "mode": "HOLD", "tier": t_pips, "accuracy": 90, "report": rep, "written": written_text, "sess": sess}
 
     acc_score = min(97, 84 + int(adx // 4))
-    if passed >= 7 and 10 <= min_in_candle <= 14:
+    if passed >= 7 and 10 <= min_in_candle <= 12:
         sig = "BUY" if is_up else "SELL"
         rep = f"⏳ SAVDODAN 5 DAQIQA OLDIN OGOHLANTIRISH!\nTAYYORLANING: {5 - (min_in_candle - 10)} DAQIQADAN KEYIN {sig} KELADI\nSHU SONGACHA BORADI: {max_target} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone}\nTAYYOR LOT: {lot} lot"
         send_phone_push(f"5 DAQIQA QOLDI: {sig} ({max_target} GACHA)", rep, "high")
-        return {**base_ui, "signal": sig, "mode": "PRE_5M", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text}
+        return {**base_ui, "signal": sig, "mode": "PRE_5M", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text, "sess": sess}
 
     if passed == 8:
         sig = "BUY" if is_up else "SELL"
         sl = round(price - (settings.STOP_LOSS_PIPS * 0.1), 2) if is_up else round(price + (settings.STOP_LOSS_PIPS * 0.1), 2)
         tp = max_target
         t_data = {"active": True, "type": sig, "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips, "last_alert": "NEW"}
-        with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f: json.dump(t_data, f, ensure_ascii=False, indent=2)
+        with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
+            json.dump(t_data, f, ensure_ascii=False, indent=2)
         rep = f"KELGAN SIGNAL: {tier_title}\nYO'NALISH: ULTRA SNAYPER {sig}\nANIQLIK: {acc_score}% (8/8 FILTR)\nKIRISH: {price}\nSTOP LOSS: {sl}\nSHU SONGACHA BORADI (TP): {tp} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone} - {tp}\nLOT: {lot} lot"
         send_phone_push(f"SNAYPER SIGNAL: {sig} -> {tp} GACHA!", rep, "urgent")
-        return {**base_ui, "entry": price, "sl": sl, "tp": tp, "signal": sig, "mode": "NEW", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text}
+        database.save_signal(sig, rep)
+        return {**base_ui, "entry": price, "sl": sl, "tp": tp, "signal": sig, "mode": "NEW", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text, "sess": sess}
 
     direction = "BUY (YUQORIGA)" if is_up else "SELL (PASTGA)"
     rep = f"HOLAT: KUZATUVDA ({passed}/8 TASDIQ)\nJORIY NARX (XM): {price}\nSHU SONGACHA BORISHI KUTILMOQDA: {max_target} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone}\nASOSIY TREND: {direction} (ADX: {round(adx, 1)})\nTAYYOR LOT: {lot} lot"
-    return {**base_ui, "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": rep, "written": written_text}
+    return {**base_ui, "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": rep, "written": written_text, "sess": sess}
