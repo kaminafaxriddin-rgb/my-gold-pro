@@ -1,9 +1,0 @@
-flask
-gunicorn
-gTTS
-pandas
-yfinance
-ta
-pytz
-requests
-numpy
