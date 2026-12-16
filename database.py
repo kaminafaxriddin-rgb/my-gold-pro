@@ -2,9 +2,10 @@ import json
 import os
 from datetime import datetime
 
-DB_FILE = "signals_history.json"
-ACTIVE_FILE = "active_trade.json"
-USERS_FILE = "allowed_users.json"
+# Render bepul tarifda /tmp/ ishlatamiz
+DB_FILE = "/tmp/signals_history.json"
+ACTIVE_FILE = "/tmp/active_trade.json"
+USERS_FILE = "/tmp/allowed_users.json"
 
 def get_users():
     if not os.path.exists(USERS_FILE):
