@@ -205,7 +205,7 @@ def run_sniper_engine(balance: float = 1000.0):
             json.dump(t_data, f, ensure_ascii=False, indent=2)
         rep = f"KELGAN SIGNAL: {tier_title}\nYO'NALISH: ULTRA SNAYPER {sig}\nANIQLIK: {acc_score}% (8/8 FILTR)\nKIRISH: {price}\nSTOP LOSS: {sl}\nSHU SONGACHA BORADI (TP): {tp} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone} - {tp}\nLOT: {lot} lot"
         send_phone_push(f"SNAYPER SIGNAL: {sig} -> {tp} GACHA!", rep, "urgent")
-        database.save_signal(sig, rep)
+        database.save_signal(sig, rep, pips=target_pips)  # ✅ pips qo'shildi
         return {**base_ui, "entry": price, "sl": sl, "tp": tp, "signal": sig, "mode": "NEW", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text, "sess": sess}
 
     direction = "BUY (YUQORIGA)" if is_up else "SELL (PASTGA)"
