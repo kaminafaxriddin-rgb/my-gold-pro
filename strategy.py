@@ -4,10 +4,10 @@ import yfinance as yf
 from datetime import datetime, timedelta
 import settings, database
 
-_CANDLES_CACHE = {"ts": 0, "dfs": None}
+_CANDLES_CACHE = {"ts": 0, "dfs": {}}
 _TRADER_STATE_FILE = "/tmp/trader_state.json"
 
-def send_phone_push(title: str, message: str, priority: str = "high"):
+def send_phone_push(title, message, priority="high"):
     try:
         s, d = chr(47), chr(46)
         url = "https:" + s + s + "ntfy" + d + "sh" + s + settings.NTFY_TOPIC
@@ -30,48 +30,50 @@ def _save_trader_state(st):
     except:
         pass
 
-def _binance_long_short(symbol):
-    """Binance futures long/short ratio + taker buy/sell (bepul, keysiz)"""
-    s, d = chr(47), chr(46)
-    base = "https:" + s + s + "fapi" + d + "binance" + d + "com"
-    ls_ratio, long_pct, short_pct, taker_ratio = None, None, None, None
+def _bybit_ratio(symbol):
     try:
+        s, d = chr(47), chr(46)
+        u = "https:" + s + s + "api" + d + "bybit" + d + "com" + s + "v5" + s + "market" + s + "account-ratio?category=linear&symbol=" + symbol + "&period=15m&limit=1"
+        r = requests.get(u, timeout=6).json()
+        lst = r.get("result", {}).get("list", [])
+        if lst:
+            return float(lst[0]["buyRatio"]) * 100, float(lst[0]["sellRatio"]) * 100
+    except:
+        pass
+    return None, None
+
+def _binance_ratio(symbol):
+    try:
+        s, d = chr(47), chr(46)
+        base = "https:" + s + s + "fapi" + d + "binance" + d + "com"
         r = requests.get(base + "/futures/data/globalLongShortAccountRatio?symbol=" + symbol + "&period=15m&limit=1", timeout=5).json()
-        if r:
-            long_pct = float(r[0]["longAccount"]) * 100
-            short_pct = float(r[0]["shortAccount"]) * 100
-            ls_ratio = float(r[0]["longShortRatio"])
+        if isinstance(r, list) and r:
+            return float(r[0]["longAccount"]) * 100, float(r[0]["shortAccount"]) * 100
     except:
         pass
-    try:
-        r2 = requests.get(base + "/futures/data/takerlongshortRatio?symbol=" + symbol + "&period=15m&limit=1", timeout=5).json()
-        if r2:
-            taker_ratio = float(r2[0]["buySellRatio"])
-    except:
-        pass
-    return long_pct, short_pct, ls_ratio, taker_ratio
+    return None, None
 
-def get_trader_flow(asset_name, binance_symbol, price, pip_size, now_uz):
-    """Kuchli treyderlar oqimini hisoblaydi + push ogohlantirish"""
-    long_pct, short_pct, ls_ratio, taker = _binance_long_short(binance_symbol)
+def get_trader_flow(asset_name, symbol, price, pip_size, now_uz, ema20_val):
+    long_pct, short_pct = _bybit_ratio(symbol)
+    source = "BYBIT"
     if long_pct is None:
-        long_pct, short_pct = 50.0, 50.0
-    if taker is None:
-        taker = 1.0
+        long_pct, short_pct = _binance_ratio(symbol)
+        source = "BINANCE"
+    if long_pct is None:
+        source = "MOMENTUM"
+        diff = (price - ema20_val) / max(0.01, ema20_val) * 100
+        if diff > 0.15: long_pct, short_pct = 60.0, 40.0
+        elif diff < -0.15: long_pct, short_pct = 40.0, 60.0
+        else: long_pct, short_pct = 50.0, 50.0
 
-    # Smart money yo'nalishi: sentiment + taker flow
-    if long_pct >= 55 and taker >= 1.0:
-        direction = "BUY"
-    elif short_pct >= 55 and taker <= 1.0:
-        direction = "SELL"
-    else:
-        direction = "WAIT"
+    if long_pct >= 55: direction = "BUY"
+    elif short_pct >= 55: direction = "SELL"
+    else: direction = "WAIT"
 
     state = _load_trader_state()
     key = asset_name
     prev = state.get(key, {})
     prev_dir = prev.get("dir", "WAIT")
-
     enter_hour = now_uz.strftime("%H:%M")
     exit_dt = now_uz + timedelta(minutes=30)
     exit_hour = exit_dt.strftime("%H:%M")
@@ -81,11 +83,10 @@ def get_trader_flow(asset_name, binance_symbol, price, pip_size, now_uz):
 
     if direction != "WAIT":
         if prev_dir != direction:
-            # Yangi kirish — push
             entry = price
             state[key] = {"dir": direction, "entry": price, "entered": enter_hour}
             _save_trader_state(state)
-            msg = f"KIRISH: {price}\nOqim: {round(long_pct,1)}% BUY / {round(short_pct,1)}% SELL\nTaker: {round(taker,2)}\nChiqish: {exit_hour}\nBall: {int(max(long_pct,short_pct))}"
+            msg = f"KIRISH: {price}\nOqim: {round(long_pct,1)}% BUY / {round(short_pct,1)}% SELL\nManba: {source}\nChiqish: {exit_hour}"
             send_phone_push(f"🐋 TOP TREYDER: {asset_name} {direction}!", msg, "urgent")
         else:
             entry = prev.get("entry", price)
@@ -94,106 +95,94 @@ def get_trader_flow(asset_name, binance_symbol, price, pip_size, now_uz):
             live_pips = round((price - entry) / pip_size, 1) if direction == "BUY" else round((entry - price) / pip_size, 1)
     else:
         if prev_dir != "WAIT":
-            # Chiqish — push
             exit_pips = round((price - entry) / pip_size, 1) if prev_dir == "BUY" else round((entry - price) / pip_size, 1)
             state[key] = {"dir": "WAIT", "entry": 0, "entered": ""}
             _save_trader_state(state)
-            send_phone_push(f"🐋 TOP TREYDER CHIQDI: {asset_name}", f"Chiqish narxi: {price}\nNatija: {exit_pips} pips", "high")
+            send_phone_push(f"🐋 TOP TREYDER CHIQDI: {asset_name}", f"Chiqish: {price}\nNatija: {exit_pips} pips", "high")
         status = "KUZATUVDA"
 
     return {
-        "trader_signal": direction,
-        "trader_status": status,
-        "trader_buy_pct": round(long_pct, 1),
-        "trader_sell_pct": round(short_pct, 1),
+        "trader_signal": direction, "trader_status": status,
+        "trader_buy_pct": round(long_pct, 1), "trader_sell_pct": round(short_pct, 1),
         "trader_entry": round(entry, 2) if entry else price,
         "trader_pips": live_pips,
         "trader_enter_hour": enter_hour if direction != "WAIT" else prev.get("entered", "-"),
-        "trader_exit_hour": exit_hour if direction != "WAIT" else "-"
+        "trader_exit_hour": exit_hour if direction != "WAIT" else "-",
+        "trader_source": source
     }
 
-def get_live_spot_candles():
-    """Yahoo Finance shamlari (KESHLANGAN) + Swissquote jonli narx"""
+def get_live_spot_candles(asset):
     live_price = None
     s, d = chr(47), chr(46)
-    try:
-        u1 = "https:" + s + s + "forex-data-feed" + d + "swissquote" + d + "com" + s + "public-quotes" + s + "bboquotes" + s + "instrument" + s + "XAU" + s + "USD"
-        data = requests.get(u1, timeout=6).json()
-        live_price = float(data[0]["spreadProfilePrices"][0]["bid"])
-    except:
-        pass
+    if asset == "GOLD":
+        try:
+            u1 = "https:" + s + s + "forex-data-feed" + d + "swissquote" + d + "com" + s + "public-quotes" + s + "bboquotes" + s + "instrument" + s + "XAU" + s + "USD"
+            data = requests.get(u1, timeout=6).json()
+            live_price = float(data[0]["spreadProfilePrices"][0]["bid"])
+        except:
+            pass
+        symbol = "GC=F"
+    else:
+        try:
+            u2 = "https:" + s + s + "api" + d + "binance" + d + "com" + s + "api" + s + "v3" + s + "ticker" + s + "price?symbol=BTCUSDT"
+            live_price = float(requests.get(u2, timeout=5).json()["price"])
+        except:
+            pass
+        symbol = "BTC-USD"
+
     now_ts = time.time()
-    if _CANDLES_CACHE["dfs"] and (now_ts - _CANDLES_CACHE["ts"] < 60):
-        df_h1, df_m15, df_m5 = _CANDLES_CACHE["dfs"]
-        return df_h1, df_m15, df_m5, live_price
+    if _CANDLES_CACHE["dfs"].get(asset) and (now_ts - _CANDLES_CACHE["ts"] < 60):
+        return _CANDLES_CACHE["dfs"][asset][0], _CANDLES_CACHE["dfs"][asset][1], _CANDLES_CACHE["dfs"][asset][2], live_price
+
     try:
-        df_h1 = yf.download("GC=F", period="15d", interval="1h", progress=False)
-        df_m15 = yf.download("GC=F", period="5d", interval="15m", progress=False)
-        df_m5 = yf.download("GC=F", period="2d", interval="5m", progress=False)
+        df_h1 = yf.download(symbol, period="15d", interval="1h", progress=False)
+        df_m15 = yf.download(symbol, period="5d", interval="15m", progress=False)
+        df_m5 = yf.download(symbol, period="2d", interval="5m", progress=False)
         for df in [df_h1, df_m15, df_m5]:
             if isinstance(df.columns, pd.MultiIndex):
                 df.columns = df.columns.get_level_values(0)
             df["t"] = [int(ts.timestamp()) for ts in df.index]
         if df_h1.empty or df_m15.empty or df_m5.empty:
-            if _CANDLES_CACHE["dfs"]:
-                df_h1, df_m15, df_m5 = _CANDLES_CACHE["dfs"]
-            else:
-                return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), live_price
-        else:
-            _CANDLES_CACHE["ts"] = now_ts
-            _CANDLES_CACHE["dfs"] = (df_h1, df_m15, df_m5)
+            if _CANDLES_CACHE["dfs"].get(asset):
+                return _CANDLES_CACHE["dfs"][asset]
+            return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), live_price
+        _CANDLES_CACHE["ts"] = now_ts
+        _CANDLES_CACHE["dfs"][asset] = (df_h1, df_m15, df_m5, live_price)
         return df_h1, df_m15, df_m5, live_price
     except:
-        if _CANDLES_CACHE["dfs"]:
-            df_h1, df_m15, df_m5 = _CANDLES_CACHE["dfs"]
-            return df_h1, df_m15, df_m5, live_price
+        if _CANDLES_CACHE["dfs"].get(asset):
+            return _CANDLES_CACHE["dfs"][asset]
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), live_price
 
+def get_bank_session(now_uz):
+    wd, hr = now_uz.weekday(), now_uz.hour
+    if wd in [5, 6] or (wd == 4 and hr >= 23) or (wd == 0 and hr < 3):
+        return "DAM OLISH", 0
+    if 3 <= hr < 5: return "SIDNEY", 1
+    if 5 <= hr < 12: return "TOKIO", 2
+    if 12 <= hr < 13: return "FRANKFURT", 3
+    if 13 <= hr < 17: return "LONDON", 4
+    if 17 <= hr < 23: return "LONDON + NYU-YORK", 5
+    return "NYU-YORK", 4
+
 def detect_signal_tier(adx_val, atr_val):
-    if adx_val >= 40 or atr_val >= 3.8: return 500, "500 PIPSLIK ULTRA SNAYPER SIGNAL"
-    if adx_val >= 34 or atr_val >= 3.0: return 400, "400 PIPSLIK SUPER IMPULS SIGNAL"
-    if adx_val >= 28 or atr_val >= 2.3: return 300, "300 PIPSLIK KUCHLI TREND SIGNAL"
-    return 200, "200 PIPSLIK KUCHLI IMPULS SIGNAL"
+    if adx_val >= 40 or atr_val >= 3.8: return 500, "500 PIPSLIK ULTRA SNAYPER"
+    if adx_val >= 34 or atr_val >= 3.0: return 400, "400 PIPSLIK SUPER IMPULS"
+    if adx_val >= 28 or atr_val >= 2.3: return 300, "300 PIPSLIK KUCHLI TREND"
+    return 200, "200 PIPSLIK IMPULS"
 
-def build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz, passed, max_target, exit_zone):
-    up = ema50 > ema200
-    trend = "YUQORIGA (BUY)" if up else "PASTGA (SELL)"
-    power = "KUCHLI TREND" if adx >= 25 else ("O'RTACHA HARAKAT" if adx >= 21 else "KUCHSIZ (FLET)")
-    rsi_state = "Haddan tashqari sotib olingan" if rsi_m15 > 70 else ("Haddan tashqari sotilgan" if rsi_m15 < 30 else "Qulay zona")
-    exp_pips = max(200, int(round(atr * 18, -1)))
-    if up:
-        b_ent, s_ent = round(price + 0.60, 2), round(price - 3.00, 2)
-        sl_est = round(b_ent - (settings.STOP_LOSS_PIPS * 0.1), 2)
-        tp1, tp2, tp3, tp4 = round(b_ent+20,2), round(b_ent+30,2), round(b_ent+40,2), round(b_ent+50,2)
-        summary = f"Oltin kuchli o'sish trendida. Narx {b_ent} dan o'tsa, {max_target} songacha (~{exp_pips} pips) boradi. Asosiy chiqish nuqtasi: {exit_zone}."
+def analyze_asset(asset, now_uz):
+    """Bitta asset uchun to'liq tahlil"""
+    if asset == "GOLD":
+        symbol, pip_size, sl_pips, name = "GC=F", 0.1, settings.STOP_LOSS_PIPS_GOLD, "GOLD# (XAUUSD)"
     else:
-        s_ent, b_ent = round(price - 0.60, 2), round(price + 3.00, 2)
-        sl_est = round(s_ent + (settings.STOP_LOSS_PIPS * 0.1), 2)
-        tp1, tp2, tp3, tp4 = round(s_ent-20,2), round(s_ent-30,2), round(s_ent-40,2), round(s_ent-50,2)
-        summary = f"Oltin kuchli tushish trendida. Narx {s_ent} dan tushsa, {max_target} songacha (~{exp_pips} pips) boradi. Asosiy chiqish nuqtasi: {exit_zone}."
-    return (
-        f"VAQT (TOSHKENT): {now_uz.strftime('%H:%M')}\nJORIY SPOT NARX (XM): {price}\n8 QAVATLI FILTR: {passed}/8 TASDIQ\n"
-        f"ASOSIY YO'NALISH: {trend}\nBOZOR KUCHI: {power} (ADX: {round(adx, 1)})\nRSI ({round(rsi_m15, 1)}): {rsi_state}\n"
-        f"SHU SONGACHA BORADI: {max_target} (~{exp_pips} PIPS)\nQAYERDAN CHIQISH KERAK: {exit_zone}\nTAVSIYA LOT: {lot} lot\n\n"
-        f"KIRISH CHEGARALARI:\nBUY: {b_ent} dan tepada\nSELL: {s_ent} dan pastda\nSTOP LOSS ({settings.STOP_LOSS_PIPS} pips): {sl_est}\n\n"
-        f"NISHONLAR (TP):\n200 PIPS: {tp1}\n300 PIPS: {tp2}\n400 PIPS: {tp3}\n500 PIPS: {tp4}\n\nXULOSA:\n{summary}"
-    )
+        symbol, pip_size, sl_pips, name = "BTCUSDT", 1.0, settings.STOP_LOSS_PIPS_BTC, "BTCUSD# (Bitcoin)"
 
-def run_sniper_engine(balance: float = 1000.0):
-    now_uz = datetime.now(pytz.timezone(settings.TIMEZONE))
-    if now_uz.weekday() in settings.MARKET_CLOSED_DAYS or (now_uz.weekday() == 4 and now_uz.hour >= 23) or (now_uz.weekday() == 0 and now_uz.hour < 3):
-        msg = "🛌 Bozor yopiq (dam olish kuni). Dushanba 03:00 UZB da ochiladi."
-        return {"signal": "WAIT", "mode": "CLOSED", "tier": 0, "accuracy": 0, "report": msg, "written": msg, "price": 0, "sess": "DAM OLISH", "trader": {}}
-
-    df_h1, df_m15, df_m5, live_price = get_live_spot_candles()
+    df_h1, df_m15, df_m5, live_price = get_live_spot_candles(asset)
     if df_h1.empty or df_m15.empty or df_m5.empty:
-        msg = "Server bozor bilan qayta bog'lanmoqda (5 soniya kuting)..."
-        return {"signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": msg, "written": msg, "price": 0, "sess": "", "trader": {}}
+        return None
 
     price = round(float(live_price), 2) if live_price else round(float(df_m5['Close'].iloc[-1]), 2)
-
-    # 🐋 TOP TREYDER OQIMI (GOLD — PAXGUSDT)
-    trader = get_trader_flow("GOLD# (XAUUSD)", "PAXGUSDT", price, 0.1, now_uz)
 
     rsi_m5 = ta.momentum.rsi(df_m5['Close'], window=14).fillna(50).iloc[-1]
     macd_m5 = ta.trend.macd_diff(df_m5['Close']).fillna(0).iloc[-1]
@@ -210,24 +199,9 @@ def run_sniper_engine(balance: float = 1000.0):
     momentum_up = price > ema20_m15
     is_up = momentum_up if adx < 20 else (trend_up and momentum_up)
 
-    start_idx = max(0, len(df_m15) - 65)
-    candles, ema_line = [], []
-    for i in range(start_idx, len(df_m15)):
-        ts = int(df_m15['t'].iloc[i])
-        if ts > 10000000000: ts = ts // 1000
-        candles.append({"time": ts, "open": round(float(df_m15['Open'].iloc[i]), 2), "high": round(float(df_m15['High'].iloc[i]), 2), "low": round(float(df_m15['Low'].iloc[i]), 2), "close": round(float(df_m15['Close'].iloc[i]), 2)})
-        if pd.notna(ema20_series.iloc[i]):
-            ema_line.append({"time": ts, "value": round(float(ema20_series.iloc[i]), 2)})
-
     c_open, c_close = float(df_m15['Open'].iloc[-1]), float(df_m15['Close'].iloc[-1])
     c_high, c_low = float(df_m15['High'].iloc[-1]), float(df_m15['Low'].iloc[-1])
     body = abs(c_close - c_open)
-    sess = "NYU-YORK" if 17 <= now_uz.hour <= 23 else ("LONDON" if 12 <= now_uz.hour < 17 else "OSIYO")
-    target_pips, tier_title = detect_signal_tier(adx, atr)
-    max_target = round(price + (target_pips * 0.1), 2) if is_up else round(price - (target_pips * 0.1), 2)
-    exit_zone = round(price + ((target_pips - 30) * 0.1), 2) if is_up else round(price - ((target_pips - 30) * 0.1), 2)
-    base_ui = {"price": price, "sess": sess, "candles": candles, "ema": ema_line,
-               "b_ent": round(price+0.6,2), "s_ent": round(price-0.6,2), "tp": max_target, "trader": trader}
 
     rsi_ok = (is_up and 50 <= rsi_m15 <= 70) or (not is_up and 30 <= rsi_m15 <= 50)
     passed = sum([
@@ -241,66 +215,119 @@ def run_sniper_engine(balance: float = 1000.0):
         (is_up and ema50 > ema200) or (not is_up and ema50 < ema200)
     ])
 
-    lot = round(max(0.01, (balance * (settings.RISK_PERCENT / 100)) / settings.STOP_LOSS_PIPS), 2)
-    written_text = build_written_analysis(price, ema50, ema200, adx, rsi_m15, atr, lot, now_uz, passed, max_target, exit_zone)
+    target_pips, tier_title = detect_signal_tier(adx, atr)
+    max_target = round(price + (target_pips * pip_size), 2) if is_up else round(price - (target_pips * pip_size), 2)
+    exit_zone = round(price + ((target_pips - 30) * pip_size), 2) if is_up else round(price - ((target_pips - 30) * pip_size), 2)
+
+    # Smart money flow
+    trader = get_trader_flow(name, symbol, price, pip_size, now_uz, ema20_m15)
+
+    # Active trade management
+    active_trades = database.get_active_trades()
+    active = active_trades.get(asset)
+    session_name, session_power = get_bank_session(now_uz)
     min_in_candle = now_uz.minute % 15
 
-    active = database.get_active_trade()
     if active:
         entry, t_type, t_pips, target_tp = active["entry"], active["type"], active.get("target_pips", 200), active["tp1"]
         last_alert = active.get("last_alert", "")
-        safe_exit = round(target_tp - 2.5, 2) if t_type == "BUY" else round(target_tp + 2.5, 2)
+        safe_exit = round(target_tp - (2.5 * pip_size), 2) if t_type == "BUY" else round(target_tp + (2.5 * pip_size), 2)
+
         if t_type == "BUY":
-            pips_diff, dist = round((price - entry) * 10, 1), round((target_tp - price) * 10, 1)
+            pips_diff = round((price - entry) / pip_size, 1)
+            dist = round((target_tp - price) / pip_size, 1)
             w10 = (rsi_m5 > 68 and macd_m5 < 0.3) or (0 < dist <= 60)
             w5 = (rsi_m5 > 73 and macd_m5 < 0) or (0 < dist <= 35) or (pips_diff >= 90 and 10 <= min_in_candle <= 14)
             c_now = price >= target_tp or price <= active["sl"] or rsi_m5 > 80
         else:
-            pips_diff, dist = round((entry - price) * 10, 1), round((price - target_tp) * 10, 1)
+            pips_diff = round((entry - price) / pip_size, 1)
+            dist = round((price - target_tp) / pip_size, 1)
             w10 = (rsi_m5 < 32 and macd_m5 > -0.3) or (0 < dist <= 60)
             w5 = (rsi_m5 < 27 and macd_m5 > 0) or (0 < dist <= 35) or (pips_diff >= 90 and 10 <= min_in_candle <= 14)
             c_now = price <= target_tp or price >= active["sl"] or rsi_m5 < 20
+
         pips_txt = f"+{pips_diff} pips FOYDA" if pips_diff >= 0 else f"{pips_diff} pips ZARAR"
         be_note = "ESLATMA: +100 pipsdan oshdi, SL ni kirish narxiga suring!" if pips_diff >= 100 else ""
-        active_ui = {**base_ui, "entry": entry, "sl": active["sl"], "tp": target_tp}
+
         for flag, mode_name, title_msg, acc, prio in [
-            (c_now, "CLOSE_NOW", f"🚨 SAVDO YOPILDI! {target_tp} GA YETDI — HOZIROQ CHIQING!", 96, "urgent"),
-            (w5, "WARN_5M", f"⚠️ 5 DAQIQADAN KEYIN SAVDO YOPILADI! {target_tp} SONGACHA BORADI!", 94, "urgent"),
-            (w10, "WARN_10M", f"⏳ YOPILISHIGA 10 DAQIQA QOLDI! {target_tp} SONGACHA BORADI!", 91, "high")
+            (c_now, "CLOSE_NOW", f"🚨 {name} YOPILDI! {target_tp} GA YETDI!", 96, "urgent"),
+            (w5, "WARN_5M", f"⚠️ {name} 5 DAQIQADAN KEYIN YOPILADI!", 94, "urgent"),
+            (w10, "WARN_10M", f"⏳ {name} 10 DAQIQA QOLDI!", 91, "high")
         ]:
             if flag:
-                rep = f"{title_msg}\nSIGNAL: {t_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_txt}\nSHU SONGACHA BORADI: {target_tp}\nQAYERDAN CHIQISH KERAK: {safe_exit} - {target_tp}\nKIRISH: {entry} -> HOZIR: {price}"
+                rep = f"{title_msg}\nSIGNAL: {t_pips} PIPSLIK {t_type}\nNATIJA: {pips_txt}\nTP: {target_tp}\nSL: {active['sl']}\nKIRISH: {entry} -> HOZIR: {price}"
                 if last_alert != mode_name:
                     send_phone_push(title_msg, rep, prio)
                     if mode_name == "CLOSE_NOW":
-                        database.close_active_trade()
-                        return {**active_ui, "signal": "WAIT", "mode": "CLOSED", "tier": t_pips, "accuracy": acc, "report": rep, "written": written_text, "sess": sess, "trader": trader}
+                        database.close_active_trade(asset)
+                        return {"asset": asset, "name": name, "signal": "WAIT", "mode": "CLOSED", "tier": t_pips,
+                                "accuracy": acc, "price": entry, "live_price": price, "live_pips": pips_diff,
+                                "tp": target_tp, "sl": active["sl"], "tp_pips": t_pips, "sl_pips": round(abs(entry - active["sl"]) / pip_size, 1),
+                                "pip_size": pip_size, "dec": 2, "session": session_name, "session_power": session_power,
+                                "trader": trader, "report": rep, "menu_type": f"YOPILDI ({t_pips} PIPS)"}
                     active["last_alert"] = mode_name
-                    with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
-                        json.dump(active, f, ensure_ascii=False, indent=2)
-                return {**active_ui, "signal": t_type, "mode": mode_name, "tier": t_pips, "accuracy": acc, "report": rep, "written": written_text, "sess": sess, "trader": trader}
-        rep = f"5 DAQIQALIK NAZORAT: SAVDONI USHLAB TURING\nSIGNAL: {t_pips} PIPSLIK {t_type}\nJORIY NATIJA: {pips_txt}\nSHU SONGACHA BORADI: {target_tp} ({t_pips} pips)\nQAYERDAN CHIQISH KERAK: {safe_exit}\nKIRISH: {entry} -> HOZIR: {price}\n{be_note}"
-        return {**active_ui, "signal": t_type, "mode": "HOLD", "tier": t_pips, "accuracy": 90, "report": rep, "written": written_text, "sess": sess, "trader": trader}
+                    database.save_active_trade(asset, active)
+                return {"asset": asset, "name": name, "signal": t_type, "mode": mode_name, "tier": t_pips,
+                        "accuracy": acc, "price": entry, "live_price": price, "live_pips": pips_diff,
+                        "tp": target_tp, "sl": active["sl"], "tp_pips": t_pips, "sl_pips": round(abs(entry - active["sl"]) / pip_size, 1),
+                        "pip_size": pip_size, "dec": 2, "session": session_name, "session_power": session_power,
+                        "trader": trader, "report": rep, "menu_type": f"USHLAB TURILMOQDA ({t_pips} PIPS)"}
 
+        return {"asset": asset, "name": name, "signal": t_type, "mode": "HOLD", "tier": t_pips, "accuracy": 90,
+                "price": entry, "live_price": price, "live_pips": pips_diff, "tp": target_tp, "sl": active["sl"],
+                "tp_pips": t_pips, "sl_pips": round(abs(entry - active["sl"]) / pip_size, 1),
+                "pip_size": pip_size, "dec": 2, "session": session_name, "session_power": session_power,
+                "trader": trader, "report": f"5 DAQIQALIK NAZORAT: {name}\n{pips_txt}\nTP: {target_tp}\n{be_note}",
+                "menu_type": f"USHLAB TURILMOQDA ({t_pips} PIPS)"}
+
+    # Yangi signal tekshirish
     acc_score = min(97, 84 + int(adx // 4))
     if passed >= 7 and 10 <= min_in_candle <= 12:
         sig = "BUY" if is_up else "SELL"
-        rep = f"⏳ SAVDODAN 5 DAQIQA OLDIN OGOHLANTIRISH!\nTAYYORLANING: {5 - (min_in_candle - 10)} DAQIQADAN KEYIN {sig} KELADI\nSHU SONGACHA BORADI: {max_target} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone}\nTAYYOR LOT: {lot} lot"
-        send_phone_push(f"5 DAQIQA QOLDI: {sig} ({max_target} GACHA)", rep, "high")
-        return {**base_ui, "signal": sig, "mode": "PRE_5M", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text, "sess": sess, "trader": trader}
+        rep = f"⏳ 5 DAQIQA OLDIN OGOHLANTIRISH!\n{name} — {sig} KELADI\nTP: {max_target} ({target_pips} pips)\nSL: {round(price - (sl_pips * pip_size), 2) if is_up else round(price + (sl_pips * pip_size), 2)}"
+        send_phone_push(f"5 DAQIQA QOLDI: {name} {sig}", rep, "high")
+        return {"asset": asset, "name": name, "signal": sig, "mode": "PRE_5M", "tier": target_pips, "accuracy": acc_score,
+                "price": price, "live_price": price, "live_pips": 0, "tp": max_target,
+                "sl": round(price - (sl_pips * pip_size), 2) if is_up else round(price + (sl_pips * pip_size), 2),
+                "tp_pips": target_pips, "sl_pips": sl_pips, "pip_size": pip_size, "dec": 2,
+                "session": session_name, "session_power": session_power, "trader": trader, "report": rep,
+                "menu_type": f"5 DAQIQA OLDIN ({target_pips} PIPS)"}
 
     if passed == 8:
         sig = "BUY" if is_up else "SELL"
-        sl = round(price - (settings.STOP_LOSS_PIPS * 0.1), 2) if is_up else round(price + (settings.STOP_LOSS_PIPS * 0.1), 2)
+        sl = round(price - (sl_pips * pip_size), 2) if is_up else round(price + (sl_pips * pip_size), 2)
         tp = max_target
-        t_data = {"active": True, "type": sig, "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips, "last_alert": "NEW"}
-        with open(database.ACTIVE_FILE, "w", encoding="utf-8") as f:
-            json.dump(t_data, f, ensure_ascii=False, indent=2)
-        rep = f"KELGAN SIGNAL: {tier_title}\nYO'NALISH: ULTRA SNAYPER {sig}\nANIQLIK: {acc_score}% (8/8 FILTR)\nKIRISH: {price}\nSTOP LOSS: {sl}\nSHU SONGACHA BORADI (TP): {tp} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone} - {tp}\nLOT: {lot} lot"
-        send_phone_push(f"SNAYPER SIGNAL: {sig} -> {tp} GACHA!", rep, "urgent")
-        database.save_signal(sig, rep, pips=target_pips)
-        return {**base_ui, "entry": price, "sl": sl, "tp": tp, "signal": sig, "mode": "NEW", "tier": target_pips, "accuracy": acc_score, "report": rep, "written": written_text, "sess": sess, "trader": trader}
+        trade_data = {"asset": asset, "type": sig, "entry": price, "sl": sl, "tp1": tp, "target_pips": target_pips, "last_alert": "NEW", "entered": now_uz.strftime("%H:%M")}
+        database.save_active_trade(asset, trade_data)
+        rep = f"🎯 YANGI SIGNAL: {name}\n{tier_title}\n{sig}\nKIRISH: {price}\nTP: {tp} ({target_pips} pips)\nSL: {sl}\nLOT: 0.1"
+        send_phone_push(f"🔥 SNAYPER: {name} {sig}!", rep, "urgent")
+        database.save_signal(name, sig, rep, pips=target_pips)
+        return {"asset": asset, "name": name, "signal": sig, "mode": "NEW", "tier": target_pips, "accuracy": acc_score,
+                "price": price, "live_price": price, "live_pips": 0, "tp": tp, "sl": sl,
+                "tp_pips": target_pips, "sl_pips": sl_pips, "pip_size": pip_size, "dec": 2,
+                "session": session_name, "session_power": session_power, "trader": trader, "report": rep,
+                "menu_type": f"{tier_title} ({target_pips} PIPS)"}
 
-    direction = "BUY (YUQORIGA)" if is_up else "SELL (PASTGA)"
-    rep = f"HOLAT: KUZATUVDA ({passed}/8 TASDIQ)\nJORIY NARX (XM): {price}\nSHU SONGACHA BORISHI KUTILMOQDA: {max_target} ({target_pips} pips)\nQAYERDAN CHIQISH KERAK: {exit_zone}\nASOSIY TREND: {direction} (ADX: {round(adx, 1)})\nTAVSIYA LOT: {lot} lot"
-    return {**base_ui, "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0, "report": rep, "written": written_text, "sess": sess, "trader": trader}
+    return {"asset": asset, "name": name, "signal": "WAIT", "mode": "WAIT", "tier": 0, "accuracy": 0,
+            "price": price, "live_price": price, "live_pips": 0, "tp": 0, "sl": 0,
+            "tp_pips": 0, "sl_pips": sl_pips, "pip_size": pip_size, "dec": 2,
+            "session": session_name, "session_power": session_power, "trader": trader,
+            "report": f"HOLAT: KUZATUVDA ({passed}/8)\n{name}: {price}\nTrend: {'BUY' if is_up else 'SELL'}\nADX: {round(adx,1)}",
+            "menu_type": f"KUZATUVDA ({passed}/8)"}
+
+def run_sniper_engine(balance=1000.0):
+    now_uz = datetime.now(pytz.timezone(settings.TIMEZONE))
+    if now_uz.weekday() in settings.MARKET_CLOSED_DAYS or (now_uz.weekday() == 4 and now_uz.hour >= 23) or (now_uz.weekday() == 0 and now_uz.hour < 3):
+        return {"assets": [], "session": "DAM OLISH", "session_power": 0, "server_time": now_uz.strftime("%H:%M:%S")}
+
+    gold = analyze_asset("GOLD", now_uz)
+    btc = analyze_asset("BTC", now_uz)
+    assets = [a for a in [gold, btc] if a]
+    session_name, session_power = get_bank_session(now_uz)
+
+    return {
+        "assets": assets,
+        "session": session_name,
+        "session_power": session_power,
+        "server_time": now_uz.strftime("%H:%M:%S")
+        }
