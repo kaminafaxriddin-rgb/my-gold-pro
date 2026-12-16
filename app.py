@@ -81,6 +81,9 @@ def build_asset():
     mins_left = 15 - (now_uz.minute % 15)
     end_dt = now_uz + timedelta(minutes=mins_left)
 
+    # 🐋 TOP TREYDER ma'lumoti strategy'dan
+    tr = res.get("trader", {}) or {}
+
     return {
         "name": "GOLD# (XAUUSD)",
         "yf": "GC=F",
@@ -104,14 +107,14 @@ def build_asset():
         "report": res.get("report", ""),
         "written": res.get("written", ""),
         "fib": {},
-        "trader_signal": "WAIT",
-        "trader_status": "-",
-        "trader_buy_pct": 50,
-        "trader_sell_pct": 50,
-        "trader_entry": price,
-        "trader_pips": 0,
-        "trader_enter_hour": now_uz.strftime("%H:%M"),
-        "trader_exit_hour": end_dt.strftime("%H:%M")
+        "trader_signal": tr.get("trader_signal", "WAIT"),
+        "trader_status": tr.get("trader_status", "-"),
+        "trader_buy_pct": tr.get("trader_buy_pct", 50),
+        "trader_sell_pct": tr.get("trader_sell_pct", 50),
+        "trader_entry": tr.get("trader_entry", price),
+        "trader_pips": tr.get("trader_pips", 0),
+        "trader_enter_hour": tr.get("trader_enter_hour", now_uz.strftime("%H:%M")),
+        "trader_exit_hour": tr.get("trader_exit_hour", end_dt.strftime("%H:%M"))
     }
 
 def get_latest_assets(force=False):
@@ -151,7 +154,6 @@ def sw_js():
 @app.route('/signals_all')
 def signals_all():
     now_uz = datetime.now(timezone(timedelta(hours=5)))
-    # ✅ force=False — cache'dan tez javob, signal o'chmaydi
     valid = get_latest_assets(force=False)
     stats = database.get_stats()
     return jsonify({
