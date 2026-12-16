@@ -334,8 +334,6 @@ function updateAlertBox() {
   }
 
   var chosenPips = selectedPipsMap[s.yf] || s.tp_pips;
-
-  // ✅ Tuzatish: Backenddan kelgan haqiqiy TP ni ishlatamiz
   var syncTp = s.tp;
   if (chosenPips !== s.tp_pips && s.signal !== "WAIT") {
     syncTp = s.signal === "BUY"
@@ -452,7 +450,7 @@ function renderMain() {
   }
 
   if (currentTab === "traders") {
-    var htmlT = '<div class="section-box"><div class="sec-head"><span>🐋 YIRIK VA TOP TREYDERLAR OQIMI</span></div>';
+    var htmlT = '<div class="section-box"><div class="sec-head"><span>🐋 YIRIK VA TOP TREYDERLAR OQIMI</span><span style="font-size:10px;color:var(--green)">● BINANCE REAL-TIME</span></div>';
     for (var k = 0; k < allAssets.length; k++) {
       var at = allAssets[k];
       var pCol = (at.trader_pips || 0) >= 0 ? "var(--green)" : "var(--red)";
@@ -460,12 +458,20 @@ function renderMain() {
       var activeLine = (at.trader_signal === "BUY" || at.trader_signal === "SELL")
         ? '<div style="font-size:11.5px; margin:3px 0;">Kirgan narx: <b>' + at.trader_entry + '</b> | Joriy: <b style="color:' + pCol + '">' + pSign + at.trader_pips + ' pips</b></div>'
         : '';
+      var statusBadge = (at.trader_signal === "BUY") ? '<span class="badge buy">🐋 KIRDI BUY</span>' :
+                        (at.trader_signal === "SELL") ? '<span class="badge sell">🐋 KIRDI SELL</span>' :
+                        '<span class="badge wait">KUZATUVDA</span>';
       htmlT += '<div class="sig-card ' + (at.trader_signal === 'BUY' ? 'buy' : (at.trader_signal === 'SELL' ? 'sell' : '')) + '">' +
-        '<div style="font-weight:800; font-size:13px;">' + at.name + '</div>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+          '<b style="font-size:13px;">' + at.name + '</b>' + statusBadge +
+        '</div>' +
         '<div style="font-size:12px; margin:4px 0; color:var(--gold);">' + at.trader_status + '</div>' +
         activeLine +
         '<div style="font-size:11.5px;">Xaridorlar (BUY): <b style="color:var(--green)">' + at.trader_buy_pct + '%</b> | Sotuvchilar (SELL): <b style="color:var(--red)">' + at.trader_sell_pct + '%</b></div>' +
-        '<div style="font-size:11px; color:var(--muted); margin-top:4px;">⏰ Kirish: ' + at.trader_enter_hour + ' ➔ Chiqish: ' + at.trader_exit_hour + '</div>' +
+        '<div style="background:#12161f; border:1px solid var(--border); border-radius:6px; padding:5px; margin-top:5px; font-size:11px; display:flex; justify-content:space-around;">' +
+          '<div>🟢 Kirish: <b style="color:#fff">' + at.trader_enter_hour + '</b></div>' +
+          '<div>🔴 Chiqish: <b style="color:#fff">' + at.trader_exit_hour + '</b></div>' +
+        '</div>' +
       '</div>';
     }
     htmlT += '</div>';
@@ -494,7 +500,6 @@ function renderMain() {
     var pipsColor = (item.live_pips || 0) >= 0 ? "var(--green)" : "var(--red)";
     var chosenPips = selectedPipsMap[item.yf] || item.tp_pips;
 
-    // ✅ Tuzatish: Backenddan kelgan haqiqiy TP ni ishlatamiz
     var calcTp = item.tp;
     if (chosenPips !== item.tp_pips && item.signal !== "WAIT") {
       calcTp = item.signal === "BUY"
