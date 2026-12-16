@@ -129,7 +129,7 @@ def bg_worker():
             get_latest_assets(force=True)
         except Exception:
             traceback.print_exc()
-        time.sleep(20)
+        time.sleep(15)
 
 threading.Thread(target=bg_worker, daemon=True).start()
 
@@ -151,7 +151,8 @@ def sw_js():
 @app.route('/signals_all')
 def signals_all():
     now_uz = datetime.now(timezone(timedelta(hours=5)))
-    valid = get_latest_assets(force=True)
+    # ✅ force=False — cache'dan tez javob, signal o'chmaydi
+    valid = get_latest_assets(force=False)
     stats = database.get_stats()
     return jsonify({
         "assets": valid,
