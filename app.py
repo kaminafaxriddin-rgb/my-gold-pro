@@ -61,19 +61,20 @@ def build_asset():
     entry = float(res.get("entry") or price)
     sl = float(res.get("sl") or 0)
     tp = float(res.get("tp") or 0)
+    pip_size = 0.1  # Gold uchun standart pip o'lchami
 
     # Agar narx 0 bo'lsa — WAIT qilamiz, 0 ko'rsatmaymiz
     if price <= 0:
         sig = "WAIT"
         mode = "WAIT"
 
-    # SL/TP bo'sh bo'lsa — hisoblaymiz
+    # SL/TP bo'sh bo'lsa — hisoblaymiz (Skrinshotga moslashtirildi: 9.0)
     if sig == "BUY" and price > 0:
-        if sl <= 0: sl = round(price - 6.0, 2)
-        if tp <= 0: tp = round(price + tier * 0.1, 2)
+        if sl <= 0: sl = round(price - 9.0, 2)
+        if tp <= 0: tp = round(price + tier * pip_size, 2)
     elif sig == "SELL" and price > 0:
-        if sl <= 0: sl = round(price + 6.0, 2)
-        if tp <= 0: tp = round(price - tier * 0.1, 2)
+        if sl <= 0: sl = round(price + 9.0, 2)
+        if tp <= 0: tp = round(price - tier * pip_size, 2)
 
     if mode == "CLOSED":
         sig = "WAIT"
@@ -81,6 +82,14 @@ def build_asset():
     display_sig = sig if sig in ("BUY", "SELL") else "WAIT"
     accuracy = int(res.get("accuracy") or 0) if display_sig != "WAIT" else 0
     score = f"{accuracy}%" if display_sig != "WAIT" else "KUZATUV"
+
+    # 🟢 LIVE PIPS NI TO'G'RI HISOBLASH
+    live_pips = 0
+    if display_sig != "WAIT" and entry > 0 and price > 0:
+        if display_sig == "BUY":
+            live_pips = round((price - entry) / pip_size, 1)
+        elif display_sig == "SELL":
+            live_pips = round((entry - price) / pip_size, 1)
 
     menu_map = {
         "NEW": f"ULTRA SNAYPER ({tier} PIPS)",
@@ -107,14 +116,14 @@ def build_asset():
         "accuracy": accuracy,
         "score": score,
         "session": session,
-        "price": entry,
-        "live_price": price,
-        "live_pips": 0,
-        "tp": tp,
-        "sl": sl,
+        "price": round(entry, 2),
+        "live_price": round(price, 2),
+        "live_pips": live_pips,  # ✅ Endi to'g'ri hisoblanadi
+        "tp": round(tp, 2),
+        "sl": round(sl, 2),
         "tp_pips": tier,
-        "sl_pips": 60,
-        "pip_size": 0.1,
+        "sl_pips": round(abs(entry - sl) / pip_size, 1) if entry > 0 and sl > 0 else 90,  # ✅ SL pips ham dinamik
+        "pip_size": pip_size,
         "dec": 2,
         "entry_hour": now_uz.strftime("%H:%M"),
         "end_hour": end_dt.strftime("%H:%M"),
