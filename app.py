@@ -6,6 +6,7 @@ import time
 import json
 import threading
 import urllib.request
+import urllib.error
 import html
 import re
 import traceback
@@ -13,7 +14,10 @@ from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, render_template, request, jsonify, send_file
 from gtts import gTTS
-from strategy import ema_val, decide_signal, decide_pro, get_mode, mode_params, market_closed_at, is_gold_rollover
+from strategy import (
+    ema_val, decide_signal, decide_pro, get_mode, mode_params,
+    market_closed_at, is_gold_rollover, analyze_snr, find_prev_day_levels
+)
 import backtest as bt_mod
 
 app = Flask(__name__)
@@ -1277,6 +1281,7 @@ def health():
     return jsonify({"ok": True, "fails": DATA_STATUS["fails"], "last_error": DATA_STATUS["last_error"],
                     "bt_running": BT["running"], "persist": PERSIST_ON, "ntfy": bool(NTFY_TOPIC),
                     "telegram": bool(TG_TOKEN), "mode": get_mode(),
+                    "ai_ready": bool(GEMINI_API_KEY),
                     "data_age": int(time.time() - CACHE_DATA["timestamp"]) if CACHE_DATA["timestamp"] else None})
 
 
@@ -1368,6 +1373,230 @@ def signals_all():
         "last_error": DATA_STATUS["last_error"] if (time.time() - CACHE_DATA["timestamp"] > 180) else "",
         "server_time": now_uz.strftime("%H:%M:%S"),
         "session": get_bank_session(now_uz, macro["desc"])
+    })
+
+
+# ====================================================================
+#  AI SNR ANALIZ & GRAFIK API (Google Gemini — bepul limiti bor)
+# ====================================================================
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
+GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+AI_RATE_LIMIT = {}
+AI_TF_MAP = {
+    "1m": ("1m", "1d", 140),
+    "5m": ("5m", "5d", 140),
+    "15m": ("15m", "5d", 140),
+    "30m": ("30m", "5d", 140),
+    "1h": ("1h", "1mo", 140),
+    "4h": ("1h", "3mo", 480),
+    "1d": ("1d", "1y", 200),
+}
+
+
+def _find_item(sym):
+    sym = (sym or "GC=F").strip()
+    for x in XM_ASSETS:
+        if x["yf"] == sym:
+            return x
+    return XM_ASSETS[0]
+
+
+def _agg_4h(h1_candles):
+    buckets = {}
+    for c in h1_candles:
+        b = (int(c[0]) // 14400) * 14400
+        if b not in buckets:
+            buckets[b] = [b, c[1], c[2], c[3], c[4], c[5]]
+        else:
+            row = buckets[b]
+            if c[2] > row[2]:
+                row[2] = c[2]
+            if c[3] < row[3]:
+                row[3] = c[3]
+            row[4] = c[4]
+            row[5] += c[5]
+    return [buckets[k] for k in sorted(buckets)]
+
+
+def _normalize_candles(candles, dec):
+    """Lightweight Charts uchun takrorlanmagan, o'suvchi tartibdagi shamchalar."""
+    by_ts = {}
+    for c in candles:
+        t = int(c[0])
+        by_ts[t] = {
+            "time": t,
+            "open": round(float(c[1]), dec),
+            "high": round(float(c[2]), dec),
+            "low": round(float(c[3]), dec),
+            "close": round(float(c[4]), dec),
+        }
+    return [by_ts[k] for k in sorted(by_ts)]
+
+
+def _load_snr_bundle(sym, tf):
+    item = _find_item(sym)
+    tf = (tf or "15m").strip().lower()
+    if tf not in AI_TF_MAP:
+        tf = "15m"
+    interval, rng, keep = AI_TF_MAP[tf]
+    spot_info = get_live_spot_info(item["yf"])
+    spot = spot_info["price"] if spot_info else None
+    spread = spot_info["spread"] if spot_info else 0.0
+
+    raw = fetch_tf_candles(interval, rng, spot, item["yf"], keep=keep)
+    candles = _agg_4h(raw)[-140:] if tf == "4h" else raw[-140:]
+    if not candles:
+        raise RuntimeError("Shamchalar olinmadi")
+
+    pdh, pdl = 0.0, 0.0
+    try:
+        h1 = fetch_tf_candles("1h", "1mo", spot, item["yf"], keep=140)
+        if len(h1) > 10:
+            pdh, pdl = find_prev_day_levels(h1[:-1], h1[-1][0])
+    except Exception:
+        pass
+
+    live_price = float(spot if spot else candles[-1][4])
+    macro = get_gov_macro_filter()
+    snr = analyze_snr(item, candles, live_price, macro=macro, tf=tf, pdh=pdh, pdl=pdl)
+    return item, tf, live_price, spread, macro, snr, _normalize_candles(candles, item["dec"])
+
+
+def _fallback_snr_reply(item, snr, macro):
+    if not snr.get("ok"):
+        return snr.get("error", "Tahlil qilib bo'lmadi.")
+    ns, nr = snr["near_support"], snr["near_resistance"]
+    return (
+        f"S/R ({snr['tf'].upper()}) — {item['xm']}\n"
+        f"Holat: {snr['zone_status']}. Trend: {snr['trend']} | ADX {snr['adx']} | RSI {snr['rsi']}\n"
+        f"Tayanch: {ns['label']} ({ns['lo']}–{ns['hi']}, {ns['touches']}x) | "
+        f"Qarshilik: {nr['label']} ({nr['lo']}–{nr['hi']}, {nr['touches']}x)\n"
+        f"Shartli {snr['side']}: Kirish {snr['entry']} • SL {snr['sl']} (-{snr['sl_pips']}p)\n"
+        f"TP1 {snr['tp1']} (1:{snr['rr1']}) • TP2 {snr['tp2']} (1:{snr['rr2']}) • TP3 {snr['tp3']} (1:{snr['rr3']})\n"
+        f"Makro: DXY {macro.get('dxy_dir', '-')} | US10Y {macro.get('us10y_dir', '-')}\n"
+        f"Eslatma: bu avtomatik texnik tahlil, foyda kafolati emas."
+    )
+
+
+def _call_gemini(prompt_text, timeout=15):
+    if not GEMINI_API_KEY:
+        return None, "GEMINI_API_KEY ulanmagan (Render Environment'ga qo'shing)"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 450},
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        cands = data.get("candidates") or []
+        if not cands:
+            return None, "AI javob qaytarmadi"
+        parts = (cands[0].get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts).strip()
+        return (text, "") if text else (None, "Bo'sh javob")
+    except urllib.error.HTTPError as e:
+        return None, f"Gemini HTTP {e.code}"
+    except Exception as e:
+        return None, str(e)[:120]
+
+
+@app.route('/api/candles')
+def api_candles():
+    sym = request.args.get("sym", "GC=F")
+    tf = request.args.get("tf", "15m")
+    try:
+        item, tf, live_price, spread, macro, snr, candles = _load_snr_bundle(sym, tf)
+        return jsonify({
+            "ok": True, "sym": item["yf"], "name": item["xm"], "tf": tf,
+            "dec": item["dec"], "pip": item["pip"], "live_price": round(live_price, item["dec"]),
+            "spread": spread, "candles": candles, "snr": snr, "ai_ready": bool(GEMINI_API_KEY),
+        })
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:180]}), 500
+
+
+@app.route('/api/ai-analiz', methods=['POST'])
+def api_ai_analiz():
+    if not _check_admin():
+        return jsonify({"ok": False, "error": "unauthorized"}), 403
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "local").split(",")[0].strip()
+    now_ts = time.time()
+    if now_ts - AI_RATE_LIMIT.get(ip, 0) < 3.5:
+        return jsonify({"ok": False, "error": "Juda tez yubordingiz, 3-4 soniya kuting."}), 429
+    AI_RATE_LIMIT[ip] = now_ts
+
+    body = request.get_json(silent=True) or {}
+    query = str(body.get("query") or "Manga SNR analiz qiber.").strip()[:400]
+    sym = str(body.get("sym") or "GC=F")
+    tf = str(body.get("tf") or "15m")
+
+    try:
+        item, tf, live_price, spread, macro, snr, candles = _load_snr_bundle(sym, tf)
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"Grafik ma'lumot xatosi: {str(e)[:140]}"}), 500
+
+    active_sig = None
+    for a in CACHE_DATA.get("assets") or []:
+        if a.get("yf") == item["yf"] and a.get("scheme") != "pro":
+            active_sig = {
+                "signal": a.get("signal"), "score": a.get("score"),
+                "menu_type": a.get("menu_type"), "price": a.get("price"),
+                "tp1": a.get("tp1"), "tp": a.get("tp"), "sl": a.get("sl"),
+                "why": a.get("why"), "ready": a.get("ready"),
+            }
+            break
+
+    context = {
+        "asset": item["xm"],
+        "timeframe": tf,
+        "live_price": round(live_price, item["dec"]),
+        "spread": spread,
+        "session": get_bank_session(datetime.now(UZ_TZ), macro.get("desc", "")),
+        "macro": {
+            "dxy_price": macro.get("dxy_price"), "dxy_dir": macro.get("dxy_dir"),
+            "us10y_price": macro.get("us10y_price"), "us10y_dir": macro.get("us10y_dir"),
+        },
+        "snr_math": snr,
+        "snayper_v8_signal": active_sig,
+    }
+
+    prompt = (
+        "Sen 'Snayper V8' ilovasi ichidagi professional texnik analiz yordamchisisan.\n"
+        "QAT'IY QOIDALAR:\n"
+        "1) Faqat o'zbek tilida (lotin yozuvida), qisqa va aniq javob ber (5-8 qator).\n"
+        "2) Narxlarni O'ZINGDAN O'YLAB TOPMA va o'zgartirma — faqat quyidagi JSON dagi aniq raqamlarni ishlat.\n"
+        "3) Kirish/SL/TP larni 'shartli texnik reja' deb atab yoz, 100% foyda kafolatlama.\n"
+        "4) Agar foydalanuvchi SNR analiz so'rasa: zona holati, tasdiqlangan S/R, shartli yo'nalish, Kirish, SL, TP1/TP2/TP3 va makro ta'sirini ixcham yoz.\n\n"
+        f"FOYDALANUVCHI SAVOLI: {query}\n\n"
+        f"BOZOR VA SNR MA'LUMOTLARI (JSON):\n{json.dumps(context, ensure_ascii=False)}"
+    )
+
+    ai_text, ai_err = _call_gemini(prompt)
+    if ai_text:
+        reply, ai_used = ai_text, True
+    else:
+        reply, ai_used = _fallback_snr_reply(item, snr, macro), False
+
+    return jsonify({
+        "ok": True,
+        "ai_used": ai_used,
+        "ai_note": ai_err,
+        "reply": reply,
+        "sym": item["yf"],
+        "name": item["xm"],
+        "tf": tf,
+        "dec": item["dec"],
+        "live_price": round(live_price, item["dec"]),
+        "spread": spread,
+        "snr": snr,
+        "candles": candles,
     })
 
 
