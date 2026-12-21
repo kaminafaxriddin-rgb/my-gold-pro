@@ -1378,10 +1378,10 @@ def signals_all():
 
 
 # ====================================================================
-#  AI SNR ANALIZ & GRAFIK API (Google Gemini — avto-model tanlash bilan)
+#  AI SNR ANALIZ & GRAFIK API (Tez Google Gemini — 503/timeout himoyali)
 # ====================================================================
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip().strip('"').strip("'")
-GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip().replace("models/", "")
+GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash-lite").strip().replace("models/", "")
 AI_MODEL_CACHE = {"model": "", "models": [], "ts": 0}
 AI_RATE_LIMIT = {}
 AI_TF_MAP = {
@@ -1505,7 +1505,7 @@ def _list_gemini_models(force=False):
     url = "https://generativelanguage.googleapis.com/v1beta/models"
     req = urllib.request.Request(url, headers={"x-goog-api-key": GEMINI_API_KEY}, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=8) as r:
             data = json.loads(r.read().decode("utf-8"))
         bad = ("tts", "image", "imagen", "veo", "embedding", "audio", "robotics", "computer-use", "deep-research")
         names = []
@@ -1526,11 +1526,14 @@ def _list_gemini_models(force=False):
         return [], str(e)[:120]
 
 
-def _try_gemini_model(model_name, prompt_text, timeout=15):
+def _try_gemini_model(model_name, prompt_text, timeout=10, use_thinking_off=True):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+    gen_cfg = {"temperature": 0.25, "maxOutputTokens": 700}
+    if use_thinking_off and "2.5" in model_name:
+        gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
     payload = {
         "contents": [{"parts": [{"text": prompt_text}]}],
-        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 1024},
+        "generationConfig": gen_cfg,
     }
     req = urllib.request.Request(
         url,
@@ -1550,25 +1553,39 @@ def _try_gemini_model(model_name, prompt_text, timeout=15):
             text = "".join(p.get("text", "") for p in parts).strip()
         return (text, 200, "") if text else (None, 200, "Bo'sh javob")
     except urllib.error.HTTPError as e:
+        if e.code == 400 and use_thinking_off and "thinkingConfig" in gen_cfg:
+            return _try_gemini_model(model_name, prompt_text, timeout=timeout, use_thinking_off=False)
         return None, e.code, _extract_http_err(e)
     except Exception as e:
         return None, 0, str(e)[:120]
 
 
-def _call_gemini(prompt_text, timeout=15):
+def _call_gemini(prompt_text, timeout=10):
     if not GEMINI_API_KEY:
         return None, "GEMINI_API_KEY ulanmagan (Render Environment'ga qo'shing)"
 
+    deadline = time.time() + 20.0
     candidates = []
-    for m in (AI_MODEL_CACHE.get("model"), GEMINI_MODEL, "gemini-2.5-flash", "gemini-flash-latest",
-              "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"):
+    for m in (
+        AI_MODEL_CACHE.get("model"),
+        GEMINI_MODEL,
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+    ):
         if m and m not in candidates:
             candidates.append(m)
 
     last_err = ""
     need_discover = False
     for m in candidates:
-        text, code, err = _try_gemini_model(m, prompt_text, timeout=timeout)
+        left = deadline - time.time()
+        if left < 3.0:
+            break
+        per_req = min(timeout, max(4, int(left)))
+        text, code, err = _try_gemini_model(m, prompt_text, timeout=per_req)
         if text:
             AI_MODEL_CACHE["model"] = m
             return text, ""
@@ -1580,25 +1597,29 @@ def _call_gemini(prompt_text, timeout=15):
                 AI_MODEL_CACHE["model"] = ""
             need_discover = True
             continue
+        if code in (0, 429, 500, 502, 503, 504):
+            if m == AI_MODEL_CACHE.get("model"):
+                AI_MODEL_CACHE["model"] = ""
+            continue
         return None, err
 
-    # Yuqoridagilar 404 bersa, Google'dan mavjud modellarni avtomatik o'qib olamiz
-    if need_discover:
+    if need_discover and deadline - time.time() >= 4.0:
         avail, lerr = _list_gemini_models(force=True)
         if lerr:
             return None, lerr
-        flash_models = [x for x in avail if "flash" in x.lower() and x not in candidates]
-        other_models = [x for x in avail if x not in candidates and x not in flash_models]
-        for m in (flash_models + other_models)[:4]:
-            text, code, err = _try_gemini_model(m, prompt_text, timeout=timeout)
+        lite = [x for x in avail if "lite" in x.lower() and x not in candidates]
+        flash = [x for x in avail if "flash" in x.lower() and x not in candidates and x not in lite]
+        for m in (lite + flash)[:3]:
+            left = deadline - time.time()
+            if left < 3.0:
+                break
+            text, code, err = _try_gemini_model(m, prompt_text, timeout=min(timeout, max(4, int(left))))
             if text:
                 AI_MODEL_CACHE["model"] = m
                 return text, ""
             last_err = err
             if code in (401, 403):
                 return None, err
-        if not avail:
-            return None, "Ushbu kalit uchun generateContent modeli topilmadi"
     return None, last_err or "AI javob bermadi"
 
 
