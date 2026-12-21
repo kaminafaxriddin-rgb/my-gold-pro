@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b0e14">
 <link rel="manifest" href="/manifest.json">
 <title>XM GOLD & BTC PRO — SNAYPER V8</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
   :root {
     --bg:#0b0e14; --card:#151a23; --card2:#1c222e; --border:#2a3241;
@@ -71,6 +72,23 @@
   .calc-input { width:100%; background:#0f131a; border:1px solid var(--border); color:#fff; padding:8px; border-radius:8px; font-size:13px; margin-top:4px; }
   .calc-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
   .calc-res { background:#0f131a; border:1px solid var(--gold); border-radius:9px; padding:10px; font-size:12.5px; line-height:1.7; margin-top:8px; }
+  .ai-panel { margin-top:8px; background:#0f131a; border:1px solid var(--gold); border-radius:10px; padding:8px; }
+  .ai-quick { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:7px; }
+  .ai-chip { background:#1c222e; border:1px solid var(--border); color:#e2e8f0; padding:4px 8px; border-radius:999px; font-size:10.5px; font-weight:700; cursor:pointer; }
+  .ai-chip:active { border-color:var(--gold); color:var(--gold); }
+  .ai-row { display:flex; gap:6px; align-items:center; }
+  .ai-input { flex:1; background:#151a23; border:1px solid var(--border); color:#fff; padding:8px 10px; border-radius:8px; font-size:12.5px; min-width:0; }
+  .ai-input:focus { outline:none; border-color:var(--gold); }
+  .ai-send { background:var(--gold); color:#000; border:none; padding:8px 11px; border-radius:8px; font-size:11.5px; font-weight:900; cursor:pointer; white-space:nowrap; }
+  .ai-mic { background:#1c222e; border:1px solid var(--border); color:#fff; padding:8px 9px; border-radius:8px; font-size:13px; cursor:pointer; }
+  .ai-mic.rec { border-color:var(--red); color:var(--red); }
+  .ai-reply { margin-top:8px; background:#121826; border:1px solid #2c3a57; border-radius:9px; padding:9px; font-size:11.8px; line-height:1.5; white-space:pre-wrap; color:#e2e8f0; display:none; }
+  .ai-levels { display:flex; gap:5px; flex-wrap:wrap; margin-top:7px; }
+  .ai-lvl { background:#1b2435; border:1px solid var(--border); border-radius:6px; padding:3px 6px; font-size:10.3px; font-weight:800; cursor:pointer; }
+  .ai-lvl.buy { border-color:rgba(0,210,122,.6); color:var(--green); }
+  .ai-lvl.sell { border-color:rgba(255,71,87,.6); color:var(--red); }
+  .ai-lvl.gold { border-color:rgba(245,185,66,.6); color:var(--gold); }
+  .ai-legend { display:flex; justify-content:space-between; align-items:center; font-size:10px; color:var(--muted); margin-top:5px; gap:6px; flex-wrap:wrap; }
   #toast { display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#102a20; border:1px solid var(--green); color:#fff; padding:9px 16px; border-radius:10px; font-size:12px; font-weight:800; z-index:9999; }
 </style>
 </head>
@@ -146,25 +164,56 @@
 
 <div id="tvSection" class="section-box">
   <div class="sec-head">
-    <span>🕯️ TRADINGVIEW JONLI SHAMLAR</span>
-    <span style="font-size:10px;color:var(--green);">● JONLI</span>
+    <span>🕯️ AI SNR GRAFIK & ANALIZ</span>
+    <span id="aiModeBadge" style="font-size:10px;color:var(--green);">● SNR JONLI</span>
   </div>
   <div class="tv-tabs">
-    <button id="tvGoldBtn" class="tv-btn active" onclick="switchTV('OANDA:XAUUSD',this)">🥇 GOLD (XAUUSD)</button>
-    <button id="tvBtcBtn" class="tv-btn" onclick="switchTV('COINBASE:BTCUSD',this)">₿ BTC (BTCUSD)</button>
+    <button id="modeAiBtn" class="tv-btn active" onclick="switchChartMode('ai',this)">🤖 AI SNR GRAFIK</button>
+    <button id="modeTvBtn" class="tv-btn" onclick="switchChartMode('tv',this)">📺 TRADINGVIEW</button>
   </div>
   <div class="tv-tabs">
-    <button class="tv-btn tf-chip" onclick="changeTvTf('5',this)">M5</button>
-    <button class="tv-btn tf-chip active" onclick="changeTvTf('15',this)">M15</button>
-    <button class="tv-btn tf-chip" onclick="changeTvTf('60',this)">H1</button>
-    <button class="tv-btn tf-chip" onclick="changeTvTf('240',this)">H4</button>
+    <button id="tvGoldBtn" class="tv-btn active" onclick="selectChartAsset('GC=F','OANDA:XAUUSD',this)">🥇 GOLD (XAUUSD)</button>
+    <button id="tvBtcBtn" class="tv-btn" onclick="selectChartAsset('BTC-USD','COINBASE:BTCUSD',this)">₿ BTC (BTCUSD)</button>
   </div>
-  <div id="tvContainer" style="height:340px;width:100%;border-radius:8px;overflow:hidden;border:1px solid var(--border);"></div>
+  <div class="tv-tabs" style="flex-wrap:wrap;">
+    <button class="tv-btn tf-chip" onclick="selectChartTf('1m','1',this)">M1</button>
+    <button class="tv-btn tf-chip" onclick="selectChartTf('5m','5',this)">M5</button>
+    <button class="tv-btn tf-chip active" onclick="selectChartTf('15m','15',this)">M15</button>
+    <button class="tv-btn tf-chip" onclick="selectChartTf('30m','30',this)">M30</button>
+    <button class="tv-btn tf-chip" onclick="selectChartTf('1h','60',this)">H1</button>
+    <button class="tv-btn tf-chip" onclick="selectChartTf('4h','240',this)">H4</button>
+    <button class="tv-btn tf-chip" onclick="selectChartTf('1d','D',this)">D1</button>
+  </div>
+
+  <div id="snrChartWrap" style="height:340px;width:100%;border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#0b0e14;"></div>
+  <div id="tvContainer" style="display:none;height:340px;width:100%;border-radius:8px;overflow:hidden;border:1px solid var(--border);"></div>
+
+  <div class="ai-legend">
+    <span id="snrMeta">Grafik yuklanmoqda...</span>
+    <span><b style="color:var(--green)">S/TP</b> • <b style="color:var(--red)">R/SL</b> • <b style="color:var(--gold)">Kirish</b></span>
+  </div>
+
+  <div class="ai-panel">
+    <div class="ai-quick">
+      <button class="ai-chip" onclick="askAI('Manga SNR analiz qiber.')">📐 SNR analiz</button>
+      <button class="ai-chip" onclick="askAI('Hozir retest yoki breakout bormi?')">🔁 Retest bormi?</button>
+      <button class="ai-chip" onclick="askAI('Snayper V8 signali va makro holatini tahlil qilib ber.')">🎯 Signal tekshir</button>
+      <button class="ai-chip" onclick="askAI('SL va TP1/TP2/TP3 qayerda maqbul?')">⚖️ SL / TP</button>
+    </div>
+    <div class="ai-row">
+      <input id="aiQuery" class="ai-input" type="text" placeholder="Buyruq yozing: Manga SNR analiz qiber..." onkeydown="if(event.key==='Enter')askAI()">
+      <button id="aiMicBtn" class="ai-mic" onclick="startAiVoice()" title="Ovozli buyruq">🎤</button>
+      <button id="aiSendBtn" class="ai-send" onclick="askAI()">⚡ ANALIZ</button>
+    </div>
+    <div id="aiReplyBox" class="ai-reply"></div>
+  </div>
 </div>
 
 <script>
 var allAssets=[],serverStats=null,serverRate=null,fetchFails=0;
 var currentTab='all',currentTvSym='OANDA:XAUUSD',currentTvInterval='15';
+var chartMode='ai',currentAiSym='GC=F',currentAiTf='15m';
+var snrChart=null,snrSeries=null,snrPriceLines=[];
 var voiceOn=false,lastSpokenKey="",alertDismissedKey="";
 var btData=null,btLast=0,btBusy=false,btMsg="";
 var pro2Data=null,pro2Last=0,pro2Busy=false,pro2Msg="";
@@ -223,6 +272,17 @@ function setView(m,el){
   document.getElementById("tvSection").style.display=(m==="sig")?"none":"block";
   document.getElementById("mainContent").style.display=(m==="chart")?"none":"block";
   document.querySelectorAll(".menu-super,.menu-grid,.menu-grid-4").forEach(function(x){x.style.display=(m==="chart")?"none":"";});
+  if(m!=="sig"&&chartMode==="ai"){
+    setTimeout(function(){
+      var wrap=document.getElementById("snrChartWrap");
+      if(snrChart&&wrap&&wrap.clientWidth>0){
+        snrChart.applyOptions({width:wrap.clientWidth});
+        snrChart.timeScale().fitContent();
+      }else if(!snrChart){
+        loadSnrChart();
+      }
+    },60);
+  }
 }
 
 function switchTV(sym,el){
@@ -239,6 +299,173 @@ function changeTvTf(tf,el){
   document.querySelectorAll(".tf-chip").forEach(function(b){b.classList.remove("active");});
   if(el)el.classList.add("active");
   switchTV(currentTvSym,null);
+}
+
+function initSnrChart(){
+  var wrap=document.getElementById('snrChartWrap');
+  if(!wrap||typeof LightweightCharts==='undefined'||snrChart)return;
+  snrChart=LightweightCharts.createChart(wrap,{
+    width:wrap.clientWidth||320,
+    height:340,
+    layout:{background:{color:'#0b0e14'},textColor:'#94a3b8'},
+    grid:{vertLines:{color:'#1a2232'},horzLines:{color:'#1a2232'}},
+    rightPriceScale:{borderColor:'#2a3241'},
+    timeScale:{borderColor:'#2a3241',timeVisible:true,secondsVisible:false},
+    crosshair:{mode:LightweightCharts.CrosshairMode.Normal}
+  });
+  snrSeries=snrChart.addCandlestickSeries({
+    upColor:'#00d27a',downColor:'#ff4757',
+    borderUpColor:'#00d27a',borderDownColor:'#ff4757',
+    wickUpColor:'#00d27a',wickDownColor:'#ff4757'
+  });
+  if(typeof ResizeObserver!=='undefined'){
+    new ResizeObserver(function(){
+      if(snrChart&&wrap.clientWidth>0)snrChart.applyOptions({width:wrap.clientWidth});
+    }).observe(wrap);
+  }
+}
+
+function clearSnrLines(){
+  if(!snrSeries)return;
+  snrPriceLines.forEach(function(pl){try{snrSeries.removePriceLine(pl);}catch(e){}});
+  snrPriceLines=[];
+}
+
+function addSnrLine(price,title,color,style,width){
+  if(!snrSeries||!price||!isFinite(price))return;
+  var pl=snrSeries.createPriceLine({
+    price:Number(price),color:color,lineWidth:width||1,
+    lineStyle:style==null?LightweightCharts.LineStyle.Dashed:style,
+    axisLabelVisible:true,title:title
+  });
+  snrPriceLines.push(pl);
+}
+
+function renderSnrOnChart(d){
+  initSnrChart();
+  if(!snrChart||!snrSeries||!d||!d.candles||!d.candles.length)return;
+  snrSeries.setData(d.candles);
+  clearSnrLines();
+  var s=d.snr||{};
+  (s.supports||[]).forEach(function(z){
+    addSnrLine(z.mid,z.label+' ('+z.touches+'x)','rgba(0,210,122,0.75)',LightweightCharts.LineStyle.Dashed,1);
+  });
+  (s.resistances||[]).forEach(function(z){
+    addSnrLine(z.mid,z.label+' ('+z.touches+'x)','rgba(255,71,87,0.75)',LightweightCharts.LineStyle.Dashed,1);
+  });
+  if(s.pdh)addSnrLine(s.pdh,'PDH','#94a3b8',LightweightCharts.LineStyle.Dotted,1);
+  if(s.pdl)addSnrLine(s.pdl,'PDL','#94a3b8',LightweightCharts.LineStyle.Dotted,1);
+  if(s.entry){
+    addSnrLine(s.entry,(s.side||'')+' '+s.entry,'#f5b942',LightweightCharts.LineStyle.Solid,2);
+    addSnrLine(s.sl,'SL','#ff4757',LightweightCharts.LineStyle.Solid,2);
+    addSnrLine(s.tp1,'TP1','#00d27a',LightweightCharts.LineStyle.Solid,1);
+    addSnrLine(s.tp2,'TP2','#00d27a',LightweightCharts.LineStyle.Solid,1);
+    addSnrLine(s.tp3,'TP3','#7affc7',LightweightCharts.LineStyle.Solid,1);
+  }
+  snrChart.timeScale().fitContent();
+  var meta=document.getElementById('snrMeta');
+  if(meta){
+    meta.textContent=(d.name||d.sym)+' • '+String(d.tf||'').toUpperCase()+' • Jonli: '+d.live_price+(s.adx?' • ADX '+s.adx:'')+(s.rsi?' • RSI '+s.rsi:'');
+  }
+}
+
+function renderAiReply(d){
+  var box=document.getElementById('aiReplyBox');
+  if(!box)return;
+  box.style.display='block';
+  var s=d.snr||{},cls=s.side==='BUY'?'buy':'sell';
+  var hdr=d.ai_used
+    ?'<div style="font-size:10.5px;color:var(--green);font-weight:800;margin-bottom:4px;">🤖 AI (Gemini) • '+esc(String(d.tf||'').toUpperCase())+'</div>'
+    :'<div style="font-size:10.5px;color:var(--gold);font-weight:800;margin-bottom:4px;">📐 AVTO SNR ALGORITM'+(d.ai_note?' ('+esc(d.ai_note)+')':'')+'</div>';
+  var lvls=s.entry?(
+    '<div class="ai-levels">'+
+    '<span class="ai-lvl '+cls+'" onclick="copyNum(\''+s.entry+'\',\'Kirish\')">'+esc(s.side)+': '+s.entry+' 📋</span>'+
+    '<span class="ai-lvl sell" onclick="copyNum(\''+s.sl+'\',\'SL\')">SL: '+s.sl+'</span>'+
+    '<span class="ai-lvl buy" onclick="copyNum(\''+s.tp1+'\',\'TP1\')">TP1: '+s.tp1+'</span>'+
+    '<span class="ai-lvl buy" onclick="copyNum(\''+s.tp2+'\',\'TP2\')">TP2: '+s.tp2+'</span>'+
+    '<span class="ai-lvl gold" onclick="copyNum(\''+s.tp3+'\',\'TP3\')">TP3: '+s.tp3+'</span>'+
+    '</div>'
+  ):'';
+  box.innerHTML=hdr+'<div>'+esc(d.reply||'')+'</div>'+lvls;
+}
+
+function loadSnrChart(){
+  var meta=document.getElementById('snrMeta');
+  if(meta)meta.textContent='⏳ '+currentAiSym+' ('+currentAiTf.toUpperCase()+') yuklanmoqda...';
+  fetch('/api/candles?sym='+encodeURIComponent(currentAiSym)+'&tf='+encodeURIComponent(currentAiTf))
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(!d.ok){if(meta)meta.textContent='❌ '+(d.error||'Xato');return;}
+      renderSnrOnChart(d);
+    })
+    .catch(function(){if(meta)meta.textContent='❌ Grafik ulanishida xato';});
+}
+
+function askAI(customTxt){
+  var inp=document.getElementById('aiQuery'),btn=document.getElementById('aiSendBtn'),box=document.getElementById('aiReplyBox');
+  var q=(customTxt!=null?customTxt:(inp?inp.value:'')).trim()||'Manga SNR analiz qiber.';
+  if(inp&&customTxt!=null)inp.value=q;
+  if(btn){btn.disabled=true;btn.textContent='⏳...';}
+  if(box){box.style.display='block';box.textContent='⏳ SNR zonalar hisoblanmoqda va AI tahlil tayyorlanmoqda...';}
+  adminFetch('/api/ai-analiz',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({query:q,sym:currentAiSym,tf:currentAiTf})
+  })
+  .then(function(r){return r.json();})
+  .then(function(d){
+    if(btn){btn.disabled=false;btn.textContent='⚡ ANALIZ';}
+    if(!d.ok){if(box)box.textContent='❌ '+(d.error||'Xato');return;}
+    renderSnrOnChart(d);
+    renderAiReply(d);
+  })
+  .catch(function(){
+    if(btn){btn.disabled=false;btn.textContent='⚡ ANALIZ';}
+    if(box)box.textContent='❌ Server bilan aloqa xatosi';
+  });
+}
+
+function startAiVoice(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Brauzeringiz ovozli kiritishni qo‘llamaydi');return;}
+  var btn=document.getElementById('aiMicBtn'),rec=new SR();
+  rec.lang='uz-UZ';rec.interimResults=false;
+  btn.classList.add('rec');
+  rec.onresult=function(e){
+    var txt=e.results[0][0].transcript;
+    document.getElementById('aiQuery').value=txt;
+    askAI(txt);
+  };
+  rec.onerror=function(){toast('Ovoz tushunilmadi');};
+  rec.onend=function(){btn.classList.remove('rec');};
+  rec.start();
+}
+
+function switchChartMode(mode,el){
+  chartMode=mode;
+  document.getElementById('modeAiBtn').classList.toggle('active',mode==='ai');
+  document.getElementById('modeTvBtn').classList.toggle('active',mode==='tv');
+  document.getElementById('snrChartWrap').style.display=(mode==='ai')?'block':'none';
+  document.getElementById('tvContainer').style.display=(mode==='tv')?'block':'none';
+  document.getElementById('aiModeBadge').textContent=(mode==='ai')?'● SNR JONLI':'● TV JONLI';
+  if(mode==='ai')loadSnrChart();
+  else switchTV(currentTvSym,null);
+}
+
+function selectChartAsset(aiSym,tvSym,el){
+  currentAiSym=aiSym;currentTvSym=tvSym;
+  document.getElementById('tvGoldBtn').classList.toggle('active',aiSym==='GC=F');
+  document.getElementById('tvBtcBtn').classList.toggle('active',aiSym==='BTC-USD');
+  if(chartMode==='ai')loadSnrChart();
+  else switchTV(tvSym,null);
+}
+
+function selectChartTf(aiTf,tvTf,el){
+  currentAiTf=aiTf;currentTvInterval=tvTf;
+  document.querySelectorAll('.tf-chip').forEach(function(b){b.classList.remove('active');});
+  if(el)el.classList.add('active');
+  if(chartMode==='ai')loadSnrChart();
+  else switchTV(currentTvSym,null);
 }
 
 function toggleVoice(){
@@ -596,7 +823,7 @@ document.addEventListener("visibilitychange",function(){if(!document.hidden&&not
 if(notifyOn&&"serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});
 updateNotifyBtn();
 
-switchTV('OANDA:XAUUSD',document.getElementById('tvGoldBtn'));
+loadSnrChart();
 fetchSignals();
 setInterval(fetchSignals,5000);
 setInterval(updateTimers,1000);
