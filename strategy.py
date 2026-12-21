@@ -706,3 +706,205 @@ def decide_pro(item, c_h1, c_d1, now_price, now_uz, closed_mkt=False, params=Non
     if signal_ok:
         res.update({"signal": side, "menu_type": PRO_MENU_STRONG if brk55 else PRO_MENU, "ready": 100})
     return res
+
+
+# ====================================================================
+#  AI UCHUN ANIQ SNR ANALIZ (Zonalar, Retest, Entry / SL / TP1-TP3)
+# ====================================================================
+def _cluster_zones(prices, tol, candles_scan, kind):
+    """Yaqin pivot narxlarni bitta SNR zonaga birlashtiradi va urinishlar sonini sanaydi."""
+    if not prices:
+        return []
+    vals = sorted(float(x) for x in prices if x and x > 0)
+    if not vals:
+        return []
+    groups = [[vals[0]]]
+    for v in vals[1:]:
+        if v - groups[-1][-1] <= tol:
+            groups[-1].append(v)
+        else:
+            groups.append([v])
+    zones = []
+    scan = candles_scan[-100:]
+    for g in groups:
+        lo, hi = min(g), max(g)
+        mid = sum(g) / len(g)
+        pad = tol * 0.25
+        touches = len(g)
+        wick_hits = 0
+        for c in scan:
+            if kind == "R" and c[2] >= lo - pad and c[3] <= hi + pad:
+                wick_hits += 1
+            elif kind == "S" and c[3] <= hi + pad and c[2] >= lo - pad:
+                wick_hits += 1
+        zones.append({
+            "lo": lo,
+            "hi": hi,
+            "mid": mid,
+            "pivots": touches,
+            "touches": max(touches, min(12, wick_hits)),
+        })
+    return zones
+
+
+def analyze_snr(item, candles, now_price, macro=None, tf="15m", pdh=0.0, pdl=0.0):
+    """
+    candles: [[ts, o, h, l, c, v], ...] (oxirgi sham jonli).
+    Qaytaradi: aniq SNR zonalar, retest holati, shartli Entry / SL / TP1 / TP2 / TP3.
+    """
+    dec = item["dec"]
+    pip = item["pip"]
+    min_sl_pips = int(item.get("min_sl", 60))
+    macro = macro or {}
+
+    if not candles or len(candles) < 30:
+        return {"ok": False, "error": "SNR tahlil uchun shamchalar yetarli emas"}
+
+    closed = candles[:-1] if len(candles) > 30 else candles[:]
+    closes = [c[4] for c in closed]
+    highs = [c[2] for c in closed]
+    lows = [c[3] for c in closed]
+    now_price = float(now_price or candles[-1][4])
+
+    atr = atr_val(closed, 14)
+    if atr <= 0:
+        atr = max(pip * 10, (max(highs[-20:]) - min(lows[-20:])) / 10.0)
+    adx = adx_val(closed, 14)
+    rsi = rsi_val(closes, 14)
+    e20 = ema_val(closes[-60:], 20)
+    e50 = ema_val(closes[-120:], 50)
+
+    k = 2 if len(closed) < 60 else 3
+    lv_hi, lv_lo = find_levels(closed[-140:], k=k)
+    if not pdh and not pdl and tf in ("5m", "15m", "30m", "1h"):
+        pdh, pdl = find_prev_day_levels(closed, candles[-1][0])
+    if pdh:
+        lv_hi.append(float(pdh))
+    if pdl:
+        lv_lo.append(float(pdl))
+
+    tol = max(atr * 0.45, pip * 6)
+    res_zones = _cluster_zones(lv_hi, tol, closed, "R")
+    sup_zones = _cluster_zones(lv_lo, tol, closed, "S")
+
+    supports = [z for z in sup_zones if z["mid"] < now_price]
+    resistances = [z for z in res_zones if z["mid"] > now_price]
+
+    if not supports:
+        lo_fb = min(lows[-30:])
+        supports = [{"lo": lo_fb, "hi": lo_fb + tol * 0.25, "mid": lo_fb, "pivots": 1, "touches": 1}]
+    if not resistances:
+        hi_fb = max(highs[-30:])
+        resistances = [{"lo": hi_fb - tol * 0.25, "hi": hi_fb, "mid": hi_fb, "pivots": 1, "touches": 1}]
+
+    supports.sort(key=lambda z: now_price - z["mid"])
+    resistances.sort(key=lambda z: z["mid"] - now_price)
+
+    def _fmt_zone(z, idx, prefix):
+        return {
+            "label": f"{prefix}{idx}",
+            "lo": round(z["lo"], dec),
+            "hi": round(z["hi"], dec),
+            "mid": round(z["mid"], dec),
+            "touches": z["touches"],
+        }
+
+    top_sup = [_fmt_zone(z, i + 1, "S") for i, z in enumerate(supports[:3])]
+    top_res = [_fmt_zone(z, i + 1, "R") for i, z in enumerate(resistances[:3])]
+    near_s = top_sup[0]
+    near_r = top_res[0]
+
+    dxy = macro.get("dxy_dir", "NEUTRAL")
+    us10 = macro.get("us10y_dir", "NEUTRAL")
+    buy_bias_pts = int(now_price > e20) + int(e20 > e50) + int(rsi > 50)
+    sell_bias_pts = int(now_price < e20) + int(e20 < e50) + int(rsi < 50)
+    if item.get("macro_gate", True):
+        if dxy == "DOWN":
+            buy_bias_pts += 1
+        elif dxy == "UP":
+            sell_bias_pts += 1
+        if us10 == "DOWN":
+            buy_bias_pts += 1
+        elif us10 == "UP":
+            sell_bias_pts += 1
+
+    dist_s = abs(now_price - near_s["mid"])
+    dist_r = abs(near_r["mid"] - now_price)
+    in_sup = (near_s["lo"] - tol * 0.4) <= now_price <= (near_s["hi"] + tol * 0.4)
+    in_res = (near_r["lo"] - tol * 0.4) <= now_price <= (near_r["hi"] + tol * 0.4)
+
+    if in_res and not in_sup:
+        zone_status = f"Qarshilik zonasi ({near_r['label']}: {near_r['lo']}-{near_r['hi']}) qayta sinovida"
+        side = "SELL"
+    elif in_sup and not in_res:
+        zone_status = f"Tayanch zonasi ({near_s['label']}: {near_s['lo']}-{near_s['hi']}) qayta sinovida"
+        side = "BUY"
+    else:
+        side = "BUY" if buy_bias_pts >= sell_bias_pts else "SELL"
+        if dist_r < dist_s:
+            zone_status = f"Qarshilikka ({near_r['label']}: {near_r['mid']}) yaqinroq"
+        else:
+            zone_status = f"Tayanchga ({near_s['label']}: {near_s['mid']}) yaqinroq"
+
+    min_sl_dist = min_sl_pips * pip if tf in ("1m", "5m", "15m") else atr * 1.2
+    entry = round(now_price, dec)
+
+    if side == "BUY":
+        sl_raw = min(now_price - atr * 1.4, near_s["lo"] - atr * 0.25)
+        sl_dist = max(min_sl_dist, now_price - sl_raw)
+        if sl_dist > atr * 3.2:
+            sl_dist = max(min_sl_dist, atr * 1.8)
+        sl = round(now_price - sl_dist, dec)
+        tp1_cand = near_r["lo"] - atr * 0.1 if near_r["lo"] > now_price + sl_dist * 0.6 else now_price + sl_dist * 1.0
+        tp1 = round(max(now_price + sl_dist * 0.8, min(tp1_cand, now_price + sl_dist * 1.5)), dec)
+        tp2 = round(now_price + max(sl_dist * 1.8, atr * 2.4), dec)
+        tp3 = round(now_price + max(sl_dist * 2.6, atr * 3.6), dec)
+    else:
+        sl_raw = max(now_price + atr * 1.4, near_r["hi"] + atr * 0.25)
+        sl_dist = max(min_sl_dist, sl_raw - now_price)
+        if sl_dist > atr * 3.2:
+            sl_dist = max(min_sl_dist, atr * 1.8)
+        sl = round(now_price + sl_dist, dec)
+        tp1_cand = near_s["hi"] + atr * 0.1 if near_s["hi"] < now_price - sl_dist * 0.6 else now_price - sl_dist * 1.0
+        tp1 = round(min(now_price - sl_dist * 0.8, max(tp1_cand, now_price - sl_dist * 1.5)), dec)
+        tp2 = round(now_price - max(sl_dist * 1.8, atr * 2.4), dec)
+        tp3 = round(now_price - max(sl_dist * 2.6, atr * 3.6), dec)
+
+    def _rr(tp_price):
+        return round(abs(tp_price - entry) / max(1e-9, abs(entry - sl)), 2)
+
+    trend_txt = "Ko'tarilish (Bullish)" if (now_price > e20 > e50) else (
+        "Pasayish (Bearish)" if (now_price < e20 < e50) else "Aralash / Flet"
+    )
+    return {
+        "ok": True,
+        "tf": tf,
+        "price": round(now_price, dec),
+        "side": side,
+        "trend": trend_txt,
+        "zone_status": zone_status,
+        "in_zone": bool(in_sup or in_res),
+        "entry": entry,
+        "sl": sl,
+        "tp1": tp1,
+        "tp2": tp2,
+        "tp3": tp3,
+        "sl_pips": int(round(abs(entry - sl) / pip)),
+        "tp1_pips": int(round(abs(tp1 - entry) / pip)),
+        "tp2_pips": int(round(abs(tp2 - entry) / pip)),
+        "tp3_pips": int(round(abs(tp3 - entry) / pip)),
+        "rr1": _rr(tp1),
+        "rr2": _rr(tp2),
+        "rr3": _rr(tp3),
+        "atr": round(atr, dec),
+        "adx": round(adx, 1),
+        "rsi": round(rsi, 1),
+        "ema20": round(e20, dec),
+        "ema50": round(e50, dec),
+        "pdh": round(pdh, dec) if pdh else 0.0,
+        "pdl": round(pdl, dec) if pdl else 0.0,
+        "supports": top_sup,
+        "resistances": top_res,
+        "near_support": near_s,
+        "near_resistance": near_r,
+    }
