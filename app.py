@@ -1282,6 +1282,7 @@ def health():
                     "bt_running": BT["running"], "persist": PERSIST_ON, "ntfy": bool(NTFY_TOPIC),
                     "telegram": bool(TG_TOKEN), "mode": get_mode(),
                     "ai_ready": bool(GEMINI_API_KEY),
+                    "ai_model": AI_MODEL_CACHE.get("model") or GEMINI_MODEL,
                     "data_age": int(time.time() - CACHE_DATA["timestamp"]) if CACHE_DATA["timestamp"] else None})
 
 
@@ -1377,10 +1378,11 @@ def signals_all():
 
 
 # ====================================================================
-#  AI SNR ANALIZ & GRAFIK API (Google Gemini — bepul limiti bor)
+#  AI SNR ANALIZ & GRAFIK API (Google Gemini — avto-model tanlash bilan)
 # ====================================================================
-GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
-GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip().strip('"').strip("'")
+GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip().replace("models/", "")
+AI_MODEL_CACHE = {"model": "", "models": [], "ts": 0}
 AI_RATE_LIMIT = {}
 AI_TF_MAP = {
     "1m": ("1m", "1d", 140),
@@ -1462,6 +1464,10 @@ def _load_snr_bundle(sym, tf):
     return item, tf, live_price, spread, macro, snr, _normalize_candles(candles, item["dec"])
 
 
+def _zrng(z):
+    return f"{z['lo']}" if z["lo"] == z["hi"] else f"{z['lo']}–{z['hi']}"
+
+
 def _fallback_snr_reply(item, snr, macro):
     if not snr.get("ok"):
         return snr.get("error", "Tahlil qilib bo'lmadi.")
@@ -1469,8 +1475,8 @@ def _fallback_snr_reply(item, snr, macro):
     return (
         f"S/R ({snr['tf'].upper()}) — {item['xm']}\n"
         f"Holat: {snr['zone_status']}. Trend: {snr['trend']} | ADX {snr['adx']} | RSI {snr['rsi']}\n"
-        f"Tayanch: {ns['label']} ({ns['lo']}–{ns['hi']}, {ns['touches']}x) | "
-        f"Qarshilik: {nr['label']} ({nr['lo']}–{nr['hi']}, {nr['touches']}x)\n"
+        f"Tayanch: {ns['label']} ({_zrng(ns)}, {ns['touches']}x) | "
+        f"Qarshilik: {nr['label']} ({_zrng(nr)}, {nr['touches']}x)\n"
         f"Shartli {snr['side']}: Kirish {snr['entry']} • SL {snr['sl']} (-{snr['sl_pips']}p)\n"
         f"TP1 {snr['tp1']} (1:{snr['rr1']}) • TP2 {snr['tp2']} (1:{snr['rr2']}) • TP3 {snr['tp3']} (1:{snr['rr3']})\n"
         f"Makro: DXY {macro.get('dxy_dir', '-')} | US10Y {macro.get('us10y_dir', '-')}\n"
@@ -1478,13 +1484,53 @@ def _fallback_snr_reply(item, snr, macro):
     )
 
 
-def _call_gemini(prompt_text, timeout=15):
+def _extract_http_err(e):
+    msg = ""
+    try:
+        raw = e.read().decode("utf-8", errors="ignore")
+        j = json.loads(raw)
+        msg = (j.get("error") or {}).get("message") or ""
+    except Exception:
+        msg = ""
+    msg = re.sub(r"\s+", " ", msg).strip()[:140]
+    return f"Gemini HTTP {e.code}" + (f": {msg}" if msg else "")
+
+
+def _list_gemini_models(force=False):
+    now_ts = time.time()
+    if not force and AI_MODEL_CACHE["models"] and now_ts - AI_MODEL_CACHE["ts"] < 21600:
+        return AI_MODEL_CACHE["models"], ""
     if not GEMINI_API_KEY:
-        return None, "GEMINI_API_KEY ulanmagan (Render Environment'ga qo'shing)"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+        return [], "GEMINI_API_KEY ulanmagan"
+    url = "https://generativelanguage.googleapis.com/v1beta/models"
+    req = urllib.request.Request(url, headers={"x-goog-api-key": GEMINI_API_KEY}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        bad = ("tts", "image", "imagen", "veo", "embedding", "audio", "robotics", "computer-use", "deep-research")
+        names = []
+        for m in data.get("models") or []:
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            name = str(m.get("name") or "").replace("models/", "").strip()
+            if not name or any(b in name.lower() for b in bad):
+                continue
+            names.append(name)
+        AI_MODEL_CACHE["models"] = names
+        AI_MODEL_CACHE["ts"] = now_ts
+        return names, ""
+    except urllib.error.HTTPError as e:
+        return [], _extract_http_err(e)
+    except Exception as e:
+        return [], str(e)[:120]
+
+
+def _try_gemini_model(model_name, prompt_text, timeout=15):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
     payload = {
         "contents": [{"parts": [{"text": prompt_text}]}],
-        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 450},
+        "generationConfig": {"temperature": 0.25, "maxOutputTokens": 1024},
     }
     req = urllib.request.Request(
         url,
@@ -1497,14 +1543,78 @@ def _call_gemini(prompt_text, timeout=15):
             data = json.loads(r.read().decode("utf-8"))
         cands = data.get("candidates") or []
         if not cands:
-            return None, "AI javob qaytarmadi"
+            return None, 200, "AI javob qaytarmadi"
         parts = (cands[0].get("content") or {}).get("parts") or []
-        text = "".join(p.get("text", "") for p in parts).strip()
-        return (text, "") if text else (None, "Bo'sh javob")
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        if not text:
+            text = "".join(p.get("text", "") for p in parts).strip()
+        return (text, 200, "") if text else (None, 200, "Bo'sh javob")
     except urllib.error.HTTPError as e:
-        return None, f"Gemini HTTP {e.code}"
+        return None, e.code, _extract_http_err(e)
     except Exception as e:
-        return None, str(e)[:120]
+        return None, 0, str(e)[:120]
+
+
+def _call_gemini(prompt_text, timeout=15):
+    if not GEMINI_API_KEY:
+        return None, "GEMINI_API_KEY ulanmagan (Render Environment'ga qo'shing)"
+
+    candidates = []
+    for m in (AI_MODEL_CACHE.get("model"), GEMINI_MODEL, "gemini-2.5-flash", "gemini-flash-latest",
+              "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.0-flash-lite"):
+        if m and m not in candidates:
+            candidates.append(m)
+
+    last_err = ""
+    need_discover = False
+    for m in candidates:
+        text, code, err = _try_gemini_model(m, prompt_text, timeout=timeout)
+        if text:
+            AI_MODEL_CACHE["model"] = m
+            return text, ""
+        last_err = err
+        if code in (401, 403):
+            return None, err
+        if code == 404:
+            if m == AI_MODEL_CACHE.get("model"):
+                AI_MODEL_CACHE["model"] = ""
+            need_discover = True
+            continue
+        return None, err
+
+    # Yuqoridagilar 404 bersa, Google'dan mavjud modellarni avtomatik o'qib olamiz
+    if need_discover:
+        avail, lerr = _list_gemini_models(force=True)
+        if lerr:
+            return None, lerr
+        flash_models = [x for x in avail if "flash" in x.lower() and x not in candidates]
+        other_models = [x for x in avail if x not in candidates and x not in flash_models]
+        for m in (flash_models + other_models)[:4]:
+            text, code, err = _try_gemini_model(m, prompt_text, timeout=timeout)
+            if text:
+                AI_MODEL_CACHE["model"] = m
+                return text, ""
+            last_err = err
+            if code in (401, 403):
+                return None, err
+        if not avail:
+            return None, "Ushbu kalit uchun generateContent modeli topilmadi"
+    return None, last_err or "AI javob bermadi"
+
+
+@app.route('/api/ai-models')
+def api_ai_models():
+    if not _check_admin():
+        return jsonify({"ok": False, "error": "unauthorized"}), 403
+    models, err = _list_gemini_models(force=True)
+    return jsonify({
+        "ok": not err,
+        "key_set": bool(GEMINI_API_KEY),
+        "env_model": GEMINI_MODEL,
+        "active_model": AI_MODEL_CACHE.get("model") or "",
+        "available": models[:25],
+        "error": err,
+    })
 
 
 @app.route('/api/candles')
