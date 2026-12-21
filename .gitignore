@@ -1,4 +1,10 @@
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 .env
+.venv/
+venv/
+*.log
 stats.json
+.DS_Store
+Thumbs.db
