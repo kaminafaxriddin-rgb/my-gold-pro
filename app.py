@@ -26,7 +26,6 @@ TG_TOKEN = (os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN") or "
 TG_CHAT_ID = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
 ADMIN_KEY = (os.environ.get("ADMIN_KEY") or "").strip()
 
-# Xavfsizlik: NTFY_TOPIC va TELEGRAM_CHAT_ID ni Render Environment'ga kiriting!
 DEFAULT_SITE = "https://my-gold-pro.onrender.com"
 _nt = (os.environ.get("NTFY_TOPIC") or "").strip()
 NTFY_TOPIC = "" if _nt.lower() == "off" else _nt
@@ -47,19 +46,27 @@ MACRO_CACHE = {
     "desc": "Makro tahlil yuklanmoqda..."
 }
 SPOT_CACHE = {}
-BTC_META_CACHE = {"ts": 0, "buy_pct": None, "sell_pct": None, "funding": None, "chg24": None}
 TRADER_TIMERS = {}
 SIGNAL_TIMERS = {}
 SENT_TG_KEYS = {}
 LAST_CLEANUP_TS = time.time()
 COOLDOWN = {}
-LAST_SL = {}          # {tkey: {"side": "SELL", "until": ts}} — SL yo'nalish himoyasi
+LAST_SL = {}
 HISTORY = []
+SIGNAL_LOG = []       # Barcha ochiq + yopilgan signallar (grafik markerlari va tarix uchun)
+PRICE_ALERTS = []     # Shaxsiy narx ogohlantirishlari
 CANDLE_CACHE = {}
 LAST_TG_API_SEND = 0
 STATS_FILE = os.environ.get("STATS_FILE", "/tmp/stats.json")
 STATE_MEM_LOCK = threading.RLock()
 STATE_VER = {"n": 0, "pushed": 0}
+
+GOLD_ITEM = {
+    "xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2,
+    "pip_usd": 10.0, "dur": 60, "min_sl": 60, "macro_gate": True
+}
+XM_ASSETS = [GOLD_ITEM]
+PRO_ASSETS = [dict(GOLD_ITEM, key="GC=F|PRO", scheme="pro", xm="GOLD# (XAUUSD) 🏆PRO")]
 
 
 def _esc(val):
@@ -73,7 +80,7 @@ def _check_admin():
     return hmac.compare_digest(given, ADMIN_KEY)
 
 
-def fetch_json(url, timeout=4):
+def fetch_json(url, timeout=5):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
@@ -85,8 +92,7 @@ def tg_api_call(method, payload=None, timeout=5):
     try:
         u = f"https://api.telegram.org/bot{TG_TOKEN}/{method}"
         if payload is not None:
-            data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(u, data=data, headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(u, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
         else:
             req = urllib.request.Request(u)
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -98,11 +104,11 @@ def tg_api_call(method, payload=None, timeout=5):
 def get_tg_keyboard():
     return {
         "keyboard": [
-            [{"text": "📊 BARCHA SIGNALLAR"}, {"text": "⏱ SIGNAL QACHON KELADI"}],
+            [{"text": "📊 GOLD SIGNAL"}, {"text": "⏱ SIGNAL QACHON KELADI"}],
             [{"text": "💎 KUCHLI TREND (SUPER)"}, {"text": "🏦 BANKLAR IMPULSI"}],
             [{"text": "🎯 ULTRA SNAYPER"}, {"text": "🏆 PRO TREYDERLAR"}],
-            [{"text": "🐋 TOP TREYDERLAR"}, {"text": "📝 YOZMA ANALIZ"}],
-            [{"text": "🏛️ BANK SESSIYASI"}, {"text": "📈 STATISTIKA"}],
+            [{"text": "🐋 GOLD SENTIMENT"}, {"text": "📝 YOZMA ANALIZ"}],
+            [{"text": "🏛️ SESSIYA & KILLZONE"}, {"text": "📈 STATISTIKA"}],
             [{"text": "🧪 REAL SINOV (BACKTEST)"}]
         ],
         "resize_keyboard": True
@@ -151,22 +157,18 @@ def alert_send(text):
     ok = tg_send(text)
     if NTFY_TOPIC:
         up = text.upper()
-        if "YANGI SIGNAL" in up:
-            prio, tags = 5, ["green_circle" if " BUY" in up else "red_circle"]
-        elif "BITIM YOPILDI" in up:
+        if "YANGI SIGNAL" in up or "NARX OGOHLANTIRISH" in up:
+            prio, tags = 5, ["green_circle" if " BUY" in up else ("red_circle" if " SELL" in up else "bell")]
+        elif "BITIM YOPILDI" in up or "TP1 TEGDI" in up:
             prio, tags = 4, ["checkered_flag"]
-        elif "BITIM HOLATI" in up:
-            prio, tags = 4, ["bell"]
         elif "YANGILANMAYAPTI" in up:
             prio, tags = 4, ["warning"]
         elif "TIKLANDI" in up:
             prio, tags = 3, ["white_check_mark"]
         elif "KUNLIK HIMOYA" in up:
             prio, tags = 4, ["octagonal_sign"]
-        elif "KUNLIK HISOBOT" in up:
-            prio, tags = 3, ["bar_chart"]
         else:
-            prio, tags = 3, ["hourglass"]
+            prio, tags = 3, ["bell"]
         threading.Thread(target=ntfy_send, args=(text, prio, tags), daemon=True).start()
     return ok
 
@@ -182,28 +184,7 @@ def cleanup_memory():
         gc.collect()
 
 
-def load_history():
-    global HISTORY
-    try:
-        with open(STATS_FILE, "r", encoding="utf-8") as f:
-            with STATE_MEM_LOCK:
-                HISTORY = json.load(f)[-300:]
-    except Exception:
-        with STATE_MEM_LOCK:
-            HISTORY = []
-
-
-def save_history():
-    try:
-        with STATE_MEM_LOCK:
-            snap = list(HISTORY[-300:])
-        with open(STATS_FILE, "w", encoding="utf-8") as f:
-            json.dump(snap, f, ensure_ascii=False)
-    except Exception:
-        pass
-
-
-# ---------- Saqlanadigan holat (Upstash Redis, bepul) ----------
+# ---------- Saqlanadigan holat (Upstash Redis + lokal fayl) ----------
 UPSTASH_URL = (os.environ.get("UPSTASH_REDIS_REST_URL") or "").strip().rstrip("/")
 UPSTASH_TOKEN = (os.environ.get("UPSTASH_REDIS_REST_TOKEN") or "").strip()
 PERSIST_ON = bool(UPSTASH_URL and UPSTASH_TOKEN)
@@ -235,6 +216,72 @@ def _upstash(cmd, timeout=6):
         return None
 
 
+def _seed_signal_log_from_history():
+    """Eski HISTORY yozuvlarini SIGNAL_LOG ga ko'chiradi (grafik markerlari uchun)."""
+    with STATE_MEM_LOCK:
+        if SIGNAL_LOG or not HISTORY:
+            return
+        for r in HISTORY[-300:]:
+            if "GOLD" not in str(r.get("name", "GOLD")):
+                continue
+            ets = int(r.get("entry_ts") or r.get("ts") or 0)
+            sid = f"{ets}_{r.get('side', '')}_{'pro' if 'PRO' in str(r.get('name', '')) else 'main'}"
+            SIGNAL_LOG.append({
+                "id": sid,
+                "key": "GC=F|PRO" if "PRO" in str(r.get("name", "")) else "GC=F",
+                "scheme": "pro" if "PRO" in str(r.get("name", "")) else "main",
+                "name": r.get("name", "GOLD# (XAUUSD)"),
+                "side": r.get("side", "BUY"),
+                "score": f"{r.get('score', 0)}/10" if r.get("score") else "",
+                "menu_type": r.get("strategy", ""),
+                "entry": float(r.get("entry", 0)),
+                "exit": float(r.get("exit", 0)),
+                "tp1": 0.0, "tp": 0.0, "sl": 0.0,
+                "sl_pips": int(r.get("planned_sl_pips") or 60),
+                "tp1_pips": 0,
+                "tp_pips": int(r.get("planned_tp_pips") or 120),
+                "entry_ts": ets,
+                "exit_ts": int(r.get("ts") or 0),
+                "updated_ts": int(r.get("ts") or 0),
+                "status": r.get("reason", "VAQT"),
+                "tp1_hit": r.get("reason") in ("TP", "BE"),
+                "be_active": r.get("reason") == "BE",
+                "pips": int(r.get("pips", 0)),
+                "r": float(r.get("r", 0.0)),
+            })
+
+
+def save_local_file():
+    try:
+        with STATE_MEM_LOCK:
+            snap = {
+                "history": list(HISTORY[-300:]),
+                "signal_log": list(SIGNAL_LOG[-300:]),
+                "price_alerts": list(PRICE_ALERTS[-50:]),
+            }
+        with open(STATS_FILE, "w", encoding="utf-8") as f:
+            json.dump(snap, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def load_local_file():
+    global HISTORY, SIGNAL_LOG, PRICE_ALERTS
+    try:
+        with open(STATS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        with STATE_MEM_LOCK:
+            if isinstance(data, list):
+                HISTORY = data[-300:]
+            elif isinstance(data, dict):
+                HISTORY = list(data.get("history", []))[-300:]
+                SIGNAL_LOG = list(data.get("signal_log", []))[-300:]
+                PRICE_ALERTS = list(data.get("price_alerts", []))[-50:]
+        _seed_signal_log_from_history()
+    except Exception:
+        pass
+
+
 def _state_snapshot():
     with STATE_MEM_LOCK:
         timers = {}
@@ -245,13 +292,14 @@ def _state_snapshot():
                     d[f] = d[f].isoformat()
             timers[k] = d
         cutoff = time.time() - 14400
-        recent_keys = {k: v for k, v in SENT_TG_KEYS.items() if v > cutoff}
         return {
             "history": list(HISTORY)[-300:],
+            "signal_log": list(SIGNAL_LOG)[-300:],
+            "price_alerts": list(PRICE_ALERTS)[-50:],
             "cooldown": dict(COOLDOWN),
             "last_sl": dict(LAST_SL),
             "timers": timers,
-            "sent_keys": recent_keys,
+            "sent_keys": {k: v for k, v in SENT_TG_KEYS.items() if v > cutoff},
             "saved": int(time.time()),
             "pro2y": PRO2.get("result"),
             "pro2y_updated": PRO2.get("updated", 0),
@@ -273,7 +321,7 @@ def _push_state(ver, payload_str):
 
 
 def save_state():
-    save_history()
+    save_local_file()
     if PERSIST_ON:
         with STATE_MEM_LOCK:
             STATE_VER["n"] += 1
@@ -283,7 +331,7 @@ def save_state():
 
 
 def load_state():
-    global HISTORY
+    global HISTORY, SIGNAL_LOG, PRICE_ALERTS
     if PERSIST_ON:
         res = _upstash(["GET", STATE_KEY], 8)
         raw = res.get("result") if isinstance(res, dict) else None
@@ -292,6 +340,8 @@ def load_state():
                 snap = json.loads(raw)
                 with STATE_MEM_LOCK:
                     HISTORY = list(snap.get("history", []))[-300:]
+                    SIGNAL_LOG = list(snap.get("signal_log", []))[-300:]
+                    PRICE_ALERTS = list(snap.get("price_alerts", []))[-50:]
                     if snap.get("pro2y"):
                         PRO2["result"], PRO2["updated"] = snap["pro2y"], snap.get("pro2y_updated", 0)
                         _apply_validation(snap["pro2y"])
@@ -307,11 +357,89 @@ def load_state():
                             if isinstance(v.get(f), str):
                                 v[f] = datetime.fromisoformat(v[f])
                         SIGNAL_TIMERS[k] = v
-                print("Holat tiklandi: %d natija, %d ochiq signal" % (len(HISTORY), len(SIGNAL_TIMERS)))
+                _seed_signal_log_from_history()
+                print("Holat tiklandi: %d natija, %d log, %d ochiq" % (len(HISTORY), len(SIGNAL_LOG), len(SIGNAL_TIMERS)))
                 return
             except Exception:
                 traceback.print_exc()
-    load_history()
+    load_local_file()
+
+
+# ---------- SIGNAL LOG yordamchilari ----------
+def _log_signal_open(tkey, scheme, name, side, score, menu_type, entry, tp1, tp, sl,
+                     sl_pips, tp1_pips, tp_pips, entry_ts, now_ts):
+    sid = f"{int(entry_ts)}_{side}_{scheme}"
+    with STATE_MEM_LOCK:
+        for row in reversed(SIGNAL_LOG[-30:]):
+            if row.get("id") == sid:
+                return row
+        row = {
+            "id": sid, "key": tkey, "scheme": scheme, "name": name, "side": side,
+            "score": score, "menu_type": menu_type,
+            "entry": float(entry), "exit": 0.0,
+            "tp1": float(tp1), "tp": float(tp), "sl": float(sl),
+            "sl_pips": int(sl_pips), "tp1_pips": int(tp1_pips), "tp_pips": int(tp_pips),
+            "entry_ts": int(entry_ts), "exit_ts": 0, "updated_ts": int(now_ts),
+            "status": "OCHIQ", "tp1_hit": False, "be_active": False,
+            "pips": 0, "r": 0.0,
+        }
+        SIGNAL_LOG.append(row)
+        del SIGNAL_LOG[:-300]
+        return row
+
+
+def _log_signal_tp1(tkey, entry_ts, now_ts):
+    with STATE_MEM_LOCK:
+        for row in reversed(SIGNAL_LOG[-50:]):
+            if row.get("key") == tkey and int(row.get("entry_ts", 0)) == int(entry_ts) and row.get("status") == "OCHIQ":
+                row["tp1_hit"] = True
+                row["be_active"] = True
+                row["updated_ts"] = int(now_ts)
+                return
+
+
+def _log_signal_close(tkey, entry_ts, side, exit_px, status, pips, r_mult, now_ts):
+    with STATE_MEM_LOCK:
+        for row in reversed(SIGNAL_LOG[-60:]):
+            if row.get("key") == tkey and int(row.get("entry_ts", 0)) == int(entry_ts):
+                row["exit"] = round(float(exit_px), 2)
+                row["exit_ts"] = int(now_ts)
+                row["updated_ts"] = int(now_ts)
+                row["status"] = status
+                row["pips"] = int(pips)
+                row["r"] = float(r_mult)
+                return
+        # Agar logda yo'q bo'lsa (restartdan keyin), yangidan yozamiz
+        sid = f"{int(entry_ts)}_{side}_{'pro' if 'PRO' in tkey else 'main'}"
+        SIGNAL_LOG.append({
+            "id": sid, "key": tkey, "scheme": "pro" if "PRO" in tkey else "main",
+            "name": "GOLD# (XAUUSD) 🏆PRO" if "PRO" in tkey else "GOLD# (XAUUSD)",
+            "side": side, "score": "", "menu_type": "",
+            "entry": float(exit_px), "exit": round(float(exit_px), 2),
+            "tp1": 0.0, "tp": 0.0, "sl": 0.0,
+            "sl_pips": 60, "tp1_pips": 60, "tp_pips": 120,
+            "entry_ts": int(entry_ts), "exit_ts": int(now_ts), "updated_ts": int(now_ts),
+            "status": status, "tp1_hit": status in ("TP", "BE"), "be_active": status == "BE",
+            "pips": int(pips), "r": float(r_mult),
+        })
+        del SIGNAL_LOG[:-300]
+
+
+def get_enriched_signal_log(limit=120):
+    spot_info = get_live_spot_info("GC=F")
+    bid = float(spot_info["bid"]) if spot_info and spot_info.get("bid") else None
+    ask = float(spot_info["ask"]) if spot_info and spot_info.get("ask") else bid
+    with STATE_MEM_LOCK:
+        rows = [dict(r) for r in SIGNAL_LOG[-limit:]]
+    for r in rows:
+        if r.get("status") == "OCHIQ" and bid is not None:
+            px = bid if r["side"] == "BUY" else (ask or bid)
+            sgn = 1 if r["side"] == "BUY" else -1
+            pips = int(round((px - float(r["entry"])) * sgn / GOLD_ITEM["pip"]))
+            r["live_px"] = round(px, 2)
+            r["pips"] = pips
+            r["r"] = round(pips / max(1, int(r.get("sl_pips") or 60)), 2)
+    return rows
 
 
 def _today_start_ts():
@@ -322,6 +450,36 @@ def get_today_r():
     t0 = _today_start_ts()
     with STATE_MEM_LOCK:
         return round(sum(r.get("r", 0) for r in HISTORY if r["ts"] >= t0), 2)
+
+
+def get_pnl_summary():
+    now_uz = datetime.now(UZ_TZ)
+    t_today = now_uz.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    t_yest = t_today - 86400
+    t_week = t_today - 6 * 86400
+    rows = get_enriched_signal_log(300)
+
+    def _agg(sub):
+        closed = [x for x in sub if x.get("status") != "OCHIQ"]
+        return {
+            "n": len(sub),
+            "open": sum(1 for x in sub if x.get("status") == "OCHIQ"),
+            "wins": sum(1 for x in closed if x.get("pips", 0) > 0),
+            "losses": sum(1 for x in closed if x.get("pips", 0) < 0),
+            "be": sum(1 for x in closed if x.get("status") == "BE" or x.get("pips", 0) == 0),
+            "pips": sum(int(x.get("pips", 0)) for x in closed),
+            "r": round(sum(float(x.get("r", 0.0)) for x in closed), 2),
+        }
+
+    def _ref_ts(x):
+        return x.get("exit_ts") if x.get("status") != "OCHIQ" and x.get("exit_ts") else x.get("entry_ts", 0)
+
+    return {
+        "today": _agg([x for x in rows if _ref_ts(x) >= t_today]),
+        "yesterday": _agg([x for x in rows if t_yest <= _ref_ts(x) < t_today]),
+        "week": _agg([x for x in rows if _ref_ts(x) >= t_week]),
+        "total": _agg(rows),
+    }
 
 
 def check_daily_guard():
@@ -342,14 +500,11 @@ def check_data_health():
     if age > 600 and time.time() - DATA_STATUS["alert_ts"] > 3 * 3600:
         DATA_STATUS["alert_ts"] = time.time()
         DATA_STATUS["alerted"] = True
-        err = _esc(DATA_STATUS["last_error"] or "manba javob bermayapti (Yahoo)")
-        alert_send(
-            f"⚠️ <b>MA'LUMOT YANGILANMAYAPTI</b>\n\n"
-            f"Narx ma'lumoti {int(age // 60)} daqiqadan beri yangilanmayapti. Sabab: {err}"
-        )
+        err = _esc(DATA_STATUS["last_error"] or "manba javob bermayapti")
+        alert_send(f"⚠️ <b>MA'LUMOT YANGILANMAYAPTI</b>\n\nGOLD narxi {int(age // 60)} daqiqadan beri yangilanmayapti. Sabab: {err}")
     elif DATA_STATUS["alerted"] and age < 120:
         DATA_STATUS["alerted"] = False
-        alert_send("✅ <b>MA'LUMOT TIKLANDI</b>\n\nNarx ma'lumoti yana yangilanmoqda.")
+        alert_send("✅ <b>MA'LUMOT TIKLANDI</b>\n\nGOLD narxi yana jonli yangilanmoqda.")
 
 
 def daily_summary_if_due():
@@ -362,31 +517,59 @@ def daily_summary_if_due():
             rows = [r for r in HISTORY if r["ts"] >= t0]
         if rows:
             w = sum(1 for r in rows if r["pips"] > 0)
-            lines = "\n".join(f"• {_esc(r['name'])} {r['side']} → {r['reason']} ({r.get('r', 0):+.2f}R)" for r in rows[-8:])
-            text = f"📊 <b>KUNLIK HISOBOT</b>\n\nYopildi: {len(rows)} | Foydali: {w} | Zararli: {len(rows) - w}\nJami: {get_today_r():+.2f}R\n\n{lines}"
+            be = sum(1 for r in rows if r["reason"] == "BE")
+            lines = "\n".join(f"• {r['side']} → {r['reason']} ({r.get('r', 0):+.2f}R / {r.get('pips', 0):+d}p)" for r in rows[-10:])
+            text = f"📊 <b>GOLD KUNLIK HISOBOT</b>\n\nYopildi: {len(rows)} | ✅ {w} | ⚖️ BE {be} | ❌ {len(rows) - w - be}\nJami: <b>{get_today_r():+.2f}R</b>\n\n{lines}"
         else:
-            text = "📊 <b>KUNLIK HISOBOT</b>\n\nBugun yopilgan signal bo'lmadi."
+            text = "📊 <b>GOLD KUNLIK HISOBOT</b>\n\nBugun yopilgan signal bo'lmadi."
         alert_send(text)
 
 
+# ---------- Shaxsiy Narx Ogohlantirishi (Price Alerts) ----------
+def check_price_alerts(bid_price, ask_price):
+    if not bid_price:
+        return
+    mid = (float(bid_price) + float(ask_price or bid_price)) / 2.0
+    triggered = []
+    with STATE_MEM_LOCK:
+        for a in PRICE_ALERTS:
+            if a.get("triggered"):
+                continue
+            target = float(a["price"])
+            direction = a.get("dir", "above")
+            hit = (mid >= target) if direction == "above" else (mid <= target)
+            if hit:
+                a["triggered"] = True
+                a["hit_ts"] = int(time.time())
+                a["hit_price"] = round(mid, 2)
+                triggered.append(dict(a))
+    if triggered:
+        save_state()
+        for a in triggered:
+            note = f"\n📝 {_esc(a['note'])}" if a.get("note") else ""
+            alert_send(
+                f"🔔 <b>NARX OGOHLANTIRISHI: GOLD#</b>\n\n"
+                f"Narx <b>{a['price']}</b> ga yetdi! (Joriy: <b>{round(mid, 2)}</b>){note}"
+            )
+
+
 def record_result(name, s, exit_price, pip_size, reason, now_ts, persist=True):
-    """Real yopilish narxidan haqiqiy pips va R hisoblaydi; dublikat yozishdan himoyalangan."""
     entry, side = float(s["entry"]), s["sig"]
     exit_price = float(exit_price)
-    if side == "BUY":
-        pips = int(round((exit_price - entry) / pip_size))
+    if reason == "BE":
+        pips = 0
+        r_mult = 0.0
     else:
-        pips = int(round((entry - exit_price) / pip_size))
+        pips = int(round(((exit_price - entry) if side == "BUY" else (entry - exit_price)) / pip_size))
+        r_mult = round(pips / max(1, int(s["sl_pips"])), 2)
     try:
         score = int(str(s.get("score", "0/10")).split("/")[0])
     except Exception:
         score = 0
     entry_ts = int(s["entry_dt"].timestamp()) if isinstance(s.get("entry_dt"), datetime) else 0
-    r_mult = round(pips / max(1, int(s["sl_pips"])), 2)
     rec = {
         "name": name, "side": side, "strategy": s.get("menu_type", ""), "entry": entry,
-        "exit": round(exit_price, 2 if pip_size < 1 else 1),
-        "reason": reason, "pips": pips, "r": r_mult, "ts": int(now_ts),
+        "exit": round(exit_price, 2), "reason": reason, "pips": pips, "r": r_mult, "ts": int(now_ts),
         "planned_sl_pips": int(s["sl_pips"]), "planned_tp_pips": int(s["tp_pips"]),
         "entry_ts": entry_ts, "score": score
     }
@@ -397,7 +580,7 @@ def record_result(name, s, exit_price, pip_size, reason, now_ts, persist=True):
         HISTORY.append(rec)
         del HISTORY[:-300]
     if persist:
-        save_history()
+        save_local_file()
     return rec
 
 
@@ -406,6 +589,8 @@ def get_stats():
         hist = list(HISTORY)
     n = len(hist)
     wins = sum(1 for r in hist if r["pips"] > 0)
+    losses = sum(1 for r in hist if r["pips"] < 0)
+    be = sum(1 for r in hist if r["reason"] == "BE")
     tp = sum(1 for r in hist if r["reason"] == "TP")
     sl = sum(1 for r in hist if r["reason"] == "SL")
     rr = [r["r"] for r in hist if "r" in r]
@@ -420,7 +605,7 @@ def get_stats():
         max_dd = max(max_dd, peak - eq)
         if x > 0:
             cur_w += 1; cur_l = 0; max_w = max(max_w, cur_w)
-        else:
+        elif x < 0:
             cur_l += 1; cur_w = 0; max_l = max(max_l, cur_l)
 
     def grp(rows):
@@ -430,29 +615,21 @@ def get_stats():
                 "pips": sum(r["pips"] for r in rows), "r": round(sum(gr), 2),
                 "pf": round(gp / gn, 2) if gn > 0 else None}
 
-    by_type = {}
-    for r in hist:
-        by_type.setdefault(r.get("strategy") or "-", []).append(r)
     scored = [r for r in hist if r.get("score")]
     by_score = {
         "9-10 ball": [r for r in scored if r["score"] >= 9],
         "7-8 ball": [r for r in scored if 7 <= r["score"] <= 8],
         "6 va past": [r for r in scored if r["score"] <= 6],
     }
-    by_asset = {
-        "Oltin (GOLD)": [r for r in hist if "GOLD" in r["name"]],
-        "Bitcoin (BTC)": [r for r in hist if "BTC" in r["name"]],
-    }
     by_scheme = {
         "Asosiy sxema": [r for r in hist if "PRO" not in r["name"]],
         "PRO sxema": [r for r in hist if "PRO" in r["name"]],
     }
     return {
-        "by_type": {k: grp(v) for k, v in by_type.items()},
         "by_score": {k: grp(v) for k, v in by_score.items() if v},
-        "by_asset": {k: grp(v) for k, v in by_asset.items() if v},
         "by_scheme": {k: grp(v) for k, v in by_scheme.items() if v},
-        "total": n, "wins": wins, "losses": n - wins, "tp": tp, "sl": sl, "expired": n - tp - sl,
+        "total": n, "wins": wins, "losses": losses, "be": be, "tp": tp, "sl": sl,
+        "expired": max(0, n - tp - sl - be),
         "winrate": round(wins * 100.0 / n, 1) if n else None,
         "total_pips": sum(r["pips"] for r in hist),
         "r_n": len(rr), "total_r": round(sum(rr), 2),
@@ -467,12 +644,12 @@ def get_stats():
     }
 
 
-# ---------- PRO sxemaning 2 yillik tekshiruvi ----------
+# ---------- PRO 2 yillik tekshiruv & Backtest ----------
 PRO2 = {"running": False, "started": 0, "updated": 0, "result": None, "error": "", "progress": ""}
 VALIDATION = {}
 ONLY_VALIDATED = os.environ.get("ONLY_VALIDATED", "0") == "1"
 PRO2_LOCK = threading.Lock()
-PRO_KEYS = {"gold": "GC=F|PRO", "btc": "BTC-USD|PRO"}
+PRO_KEY = "GC=F|PRO"
 
 
 def _validation_text(v):
@@ -481,14 +658,14 @@ def _validation_text(v):
     if v["status"] == "tasdiqlangan":
         return f"✅ {v['years']} yillik sinovdan o'tgan ({a['n']} ta, {a['total_r']:+.1f}R, PF {pf})"
     if v["status"] == "qisman":
-        return f"⚠️ Qisman tasdiqlangan ({a['n']} ta, {a['total_r']:+.1f}R, PF {pf}): ishonchli emas"
+        return f"⚠️ Qisman tasdiqlangan ({a['n']} ta, {a['total_r']:+.1f}R, PF {pf})"
     return f"❌ {v['years']} yillik sinovdan o'tmadi ({a['n']} ta, {a['total_r']:+.1f}R, PF {pf})"
 
 
 def _apply_validation(result):
-    for key, v in (result or {}).items():
-        if key in PRO_KEYS:
-            VALIDATION[PRO_KEYS[key]] = {"status": v["status"], "text": _validation_text(v)}
+    v = (result or {}).get("gold")
+    if v:
+        VALIDATION[PRO_KEY] = {"status": v["status"], "text": _validation_text(v)}
 
 
 def trust_of(item):
@@ -497,29 +674,24 @@ def trust_of(item):
         if not v:
             return "sinalmagan", "⏳ PRO: 2 yillik tekshiruv hali bajarilmagan"
         return v["status"], v["text"]
-    return "dastlabki", "⏳ Faqat 40 kunlik sinov (jonli natija bilan tasdiqlanadi)"
+    return "dastlabki", "⏳ Jonli natija va 40 kunlik sinov bilan kuzatilmoqda"
 
 
 def run_pro2y():
     with PRO2_LOCK:
         if PRO2["running"]:
             return
-        PRO2.update({"running": True, "started": time.time(), "error": "", "progress": "boshlanmoqda"})
+        PRO2.update({"running": True, "started": time.time(), "error": "", "progress": "GOLD 2 yillik ma'lumot yuklanmoqda"})
     try:
         if DATA_STATUS["fails"] > 0:
             raise RuntimeError("Jonli ma'lumot manbasi hozir ishlamayapti")
-        bt_mod.FETCH_DELAY = 2.5
-        out = {}
-        for key in ("gold", "btc"):
-            cfg = bt_mod.ASSETS[key]
-            PRO2["progress"] = f"{key}: 2 yillik ma'lumot yuklanmoqda"
-            h1 = bt_mod.fetch_candles(cfg["yf"], "1h", "2y")
-            d1 = bt_mod.fetch_candles(cfg["yf"], "1d", "5y")
-            PRO2["progress"] = f"{key}: tekshirilmoqda"
-            out[key] = bt_mod.validate_pro(cfg, h1, d1)
-        PRO2["result"] = out
-        PRO2["updated"] = time.time()
-        PRO2["progress"] = "tugadi"
+        bt_mod.FETCH_DELAY = 2.0
+        cfg = bt_mod.ASSETS["gold"]
+        h1 = bt_mod.fetch_candles(cfg["yf"], "1h", "2y")
+        d1 = bt_mod.fetch_candles(cfg["yf"], "1d", "5y")
+        PRO2["progress"] = "tekshirilmoqda"
+        out = {"gold": bt_mod.validate_pro(cfg, h1, d1)}
+        PRO2.update({"result": out, "updated": time.time(), "progress": "tugadi"})
         _apply_validation(out)
         save_state()
     except Exception as e:
@@ -529,14 +701,13 @@ def run_pro2y():
         PRO2["running"] = False
 
 
-# ---------- Serverda avtomatik REAL sinov (backtest) ----------
 BT = {"running": False, "started": 0, "updated": 0, "result": None, "error": "", "progress": ""}
 BT_LOCK = threading.Lock()
 BT_DAYS = 40
 
 
 def _bt_best(rows):
-    cands = [(k, v) for k, v in rows.items() if v["n"] >= 15 and v["total_r"] > 0 and (v["pf"] or 0) >= 1.1]
+    cands = [(k, v) for k, v in rows.items() if v["n"] >= 10 and v["total_r"] > 0 and (v["pf"] or 0) >= 1.1]
     return max(cands, key=lambda kv: kv[1]["total_r"])[0] if cands else None
 
 
@@ -544,32 +715,27 @@ def run_server_backtest():
     with BT_LOCK:
         if BT["running"]:
             return
-        BT.update({"running": True, "started": time.time(), "error": "", "progress": "boshlanmoqda"})
+        BT.update({"running": True, "started": time.time(), "error": "", "progress": "GOLD ma'lumot yuklanmoqda"})
     try:
         if DATA_STATUS["fails"] > 0:
             raise RuntimeError("Jonli ma'lumot manbasi hozir ishlamayapti")
-        bt_mod.FETCH_DELAY = 2.5
-        out = {}
+        bt_mod.FETCH_DELAY = 2.0
+        cfg = bt_mod.ASSETS["gold"]
         live_mode = get_mode()
-        for key in ("gold", "btc"):
-            cfg = bt_mod.ASSETS[key]
-            BT["progress"] = f"{key}: ma'lumot yuklanmoqda"
-            data = bt_mod.load_data(key)
-            rows, blockers = {}, []
-            for mode in ("strict", "normal", "relaxed"):
-                BT["progress"] = f"{key}: {mode} sinalmoqda"
-                stats = {} if mode == live_mode else None
-                trades = bt_mod.run_backtest(cfg, data, BT_DAYS, "main", mode_params(mode), stats, 0.004)
-                rows[mode] = bt_mod.summarize_r(trades)
-                if stats and stats.get("steps"):
-                    top = sorted(stats.get("why", {}).items(), key=lambda kv: -kv[1])[:6]
-                    blockers = [{"n": k, "pct": round(100.0 * v / stats["steps"])} for k, v in top]
-            BT["progress"] = f"{key}: PRO sinalmoqda"
-            rows["pro"] = bt_mod.summarize_r(bt_mod.run_backtest(cfg, data, BT_DAYS, "pro", None, None, 0.004))
-            out[key] = {"name": cfg["xm"], "rows": rows, "blockers": blockers, "best": _bt_best(rows)}
-        BT["result"] = {"assets": out, "days": BT_DAYS, "live_mode": live_mode}
-        BT["updated"] = time.time()
-        BT["progress"] = "tugadi"
+        data = bt_mod.load_data("gold")
+        rows, blockers = {}, []
+        for mode in ("strict", "normal", "relaxed"):
+            BT["progress"] = f"gold: {mode} sinalmoqda"
+            stats = {} if mode == live_mode else None
+            trades = bt_mod.run_backtest(cfg, data, BT_DAYS, "main", mode_params(mode), stats, 0.004)
+            rows[mode] = bt_mod.summarize_r(trades)
+            if stats and stats.get("steps"):
+                top = sorted(stats.get("why", {}).items(), key=lambda kv: -kv[1])[:6]
+                blockers = [{"n": k, "pct": round(100.0 * v / stats["steps"])} for k, v in top]
+        BT["progress"] = "gold: PRO sinalmoqda"
+        rows["pro"] = bt_mod.summarize_r(bt_mod.run_backtest(cfg, data, BT_DAYS, "pro", None, None, 0.004))
+        out = {"gold": {"name": cfg["xm"], "rows": rows, "blockers": blockers, "best": _bt_best(rows)}}
+        BT.update({"result": {"assets": out, "days": BT_DAYS, "live_mode": live_mode}, "updated": time.time(), "progress": "tugadi"})
         save_state()
     except Exception as e:
         traceback.print_exc()
@@ -590,26 +756,23 @@ def bt_worker():
 
 def format_bt_text():
     if BT["running"]:
-        return f"🧪 <b>REAL SINOV</b>\n\nIshlayapti: {_esc(BT['progress'])}"
+        return f"🧪 <b>GOLD REAL SINOV</b>\n\nIshlayapti: {_esc(BT['progress'])}"
     if not BT["result"]:
-        return "🧪 <b>REAL SINOV</b>\n\nHali bajarilmagan." + (f"\nXato: {_esc(BT['error'])}" if BT["error"] else "")
+        return "🧪 <b>GOLD REAL SINOV</b>\n\nHali bajarilmagan." + (f"\nXato: {_esc(BT['error'])}" if BT["error"] else "")
     res = BT["result"]
-    out = [f"🧪 <b>REAL SINOV</b> ({res['days']} kun, rejim: {res['live_mode']})"]
+    a = res["assets"]["gold"]
+    out = [f"🧪 <b>GOLD REAL SINOV</b> ({res['days']} kun, rejim: {res['live_mode']})"]
     labels = {"strict": "Qattiq", "normal": "Normal", "relaxed": "Yumshoq", "pro": "PRO sxema"}
-    for key, a in res["assets"].items():
-        out.append(f"\n<b>{_esc(a['name'])}</b>")
-        for k, v in a["rows"].items():
-            if v["n"]:
-                out.append(f"• {labels[k]}: {v['n']} ta | {v['winrate']}% | {v['total_r']:+.1f}R | PF {v['pf'] if v['pf'] is not None else '-'}")
-            else:
-                out.append(f"• {labels[k]}: signal yo'q")
-        out.append(f"⭐ Eng yaxshi: {labels.get(a['best'], 'yo‘q')}")
-        if a["blockers"]:
-            out.append("To'sgan: " + "; ".join(f"{_esc(b['n'])} ({b['pct']}%)" for b in a["blockers"][:3]))
-    if PRO2["result"]:
-        out.append("\n<b>🏆 PRO 2 yillik:</b>")
-        for key, v in PRO2["result"].items():
-            out.append(f"• {_esc(bt_mod.ASSETS[key]['xm'])}: {_esc(_validation_text(v))}")
+    for k, v in a["rows"].items():
+        if v["n"]:
+            out.append(f"• {labels[k]}: {v['n']} ta | {v['winrate']}% | {v['total_r']:+.1f}R | PF {v['pf'] if v['pf'] is not None else '-'}")
+        else:
+            out.append(f"• {labels[k]}: signal yo'q")
+    out.append(f"⭐ Eng yaxshi: {labels.get(a['best'], 'yo‘q')}")
+    if a["blockers"]:
+        out.append("To'sgan: " + "; ".join(f"{_esc(b['n'])} ({b['pct']}%)" for b in a["blockers"][:4]))
+    if PRO2["result"] and PRO2["result"].get("gold"):
+        out.append(f"\n<b>🏆 PRO 2 yillik:</b> {_esc(_validation_text(PRO2['result']['gold']))}")
     return "\n".join(out)
 
 
@@ -628,24 +791,17 @@ def get_signal_rate():
 def format_stats_text():
     st = get_stats()
     if not st["total"]:
-        return "📈 <b>HAQIQIY STATISTIKA</b>\n\nHali yopilgan signal yo'q."
+        return "📈 <b>GOLD STATISTIKA</b>\n\nHali yopilgan signal yo'q."
     out = [
-        "📈 <b>HAQIQIY STATISTIKA</b>",
-        f"\nJami: <b>{st['total']}</b> | Foydali: <b>{st['wins']}</b> | Zararli: <b>{st['losses']}</b> | Yutuq: <b>{st['winrate']}%</b>",
-        f"TP: {st['tp']} | SL: {st['sl']} | Vaqt: {st['expired']}",
+        "📈 <b>GOLD STATISTIKA</b>",
+        f"\nJami: <b>{st['total']}</b> | ✅ {st['wins']} | ⚖️ BE {st['be']} | ❌ {st['losses']} | Yutuq: <b>{st['winrate']}%</b>",
+        f"TP: {st['tp']} | BE: {st['be']} | SL: {st['sl']} | Vaqt: {st['expired']}",
+        f"Jami: <b>{st['total_r']:+.2f}R</b> ({st['total_pips']:+d}p) | PF: {st['profit_factor'] if st['profit_factor'] is not None else '-'}",
+        f"DD: <b>-{st['max_dd_r']:.2f}R</b> | Bugun: <b>{st['today_r']:+.2f}R</b>",
     ]
-    if st["r_n"]:
-        pf = st["profit_factor"] if st["profit_factor"] is not None else "-"
-        out.append(f"Jami: <b>{st['total_r']:+.2f}R</b> | O'rtacha: {st['avg_r']:+.2f}R | PF: {pf}")
-        out.append(f"DD: <b>-{st['max_dd_r']:.2f}R</b> | Seriya: +{st['max_win_streak']} / -{st['max_loss_streak']} | Bugun: <b>{st['today_r']:+.2f}R</b>")
-    for title, key in (("Aktiv", "by_asset"), ("Sxema", "by_scheme"), ("Ball", "by_score")):
-        if st[key]:
-            out.append(f"\n<b>{title}:</b>")
-            for k, g in st[key].items():
-                out.append(f"• {_esc(k)}: {g['n']} ta | {round(g['wins'] * 100 / g['n'])}% | {g['r']:+.2f}R")
     out.append("\n<b>Oxirgi 5 ta:</b>")
     for r in st["last"][:5]:
-        out.append(f"• {_esc(r['name'])} {r['side']} → {r['reason']} ({r.get('r', 0):+.2f}R)")
+        out.append(f"• {r['side']} → {r['reason']} ({r.get('r', 0):+.2f}R / {r.get('pips', 0):+d}p)")
     return "\n".join(out)
 
 
@@ -659,7 +815,7 @@ def get_gov_macro_filter():
     dxy_dir, dxy_price, dxy_chg = MACRO_CACHE["dxy_dir"], MACRO_CACHE["dxy_price"], MACRO_CACHE["dxy_chg"]
     us10y_dir, us10y_price, us10y_chg = MACRO_CACHE["us10y_dir"], MACRO_CACHE["us10y_price"], MACRO_CACHE["us10y_chg"]
     try:
-        res = fetch_json("https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval=15m&range=2d", 4)["chart"]["result"][0]
+        res = fetch_json("https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval=15m&range=2d", 5)["chart"]["result"][0]
         c_dxy = [x for x in res["indicators"]["quote"][0]["close"] if x is not None]
         prev = res.get("meta", {}).get("chartPreviousClose") or (c_dxy[0] if c_dxy else None)
         if len(c_dxy) >= 6:
@@ -670,7 +826,7 @@ def get_gov_macro_filter():
     except Exception:
         pass
     try:
-        res = fetch_json("https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?interval=15m&range=2d", 4)["chart"]["result"][0]
+        res = fetch_json("https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?interval=15m&range=2d", 5)["chart"]["result"][0]
         c_tnx = [x for x in res["indicators"]["quote"][0]["close"] if x is not None]
         prev = res.get("meta", {}).get("chartPreviousClose") or (c_tnx[0] if c_tnx else None)
         if len(c_tnx) >= 6:
@@ -680,17 +836,16 @@ def get_gov_macro_filter():
                 us10y_chg = round((c_tnx[-1] - prev) / prev * 100, 2)
     except Exception:
         pass
-
     if dxy_dir == "DOWN" and us10y_dir == "DOWN":
-        desc = "🏛️ DXY & US10Y TUSHMOQDA ➔ BUY KUCHLI"
+        desc = "DXY & US10Y ↓ → GOLD BUY KUCHLI"
     elif dxy_dir == "UP" and us10y_dir == "UP":
-        desc = "🏛️ DXY & US10Y O'SMOQDA ➔ SELL KUCHLI"
+        desc = "DXY & US10Y ↑ → GOLD SELL KUCHLI"
     elif dxy_dir == "DOWN":
-        desc = "💵 DXY kuchsizlanmoqda ➔ BUY ustun"
+        desc = "DXY ↓ → BUY ustun"
     elif dxy_dir == "UP":
-        desc = "💵 DXY kuchaymoqda ➔ SELL ustun"
+        desc = "DXY ↑ → SELL ustun"
     else:
-        desc = "⚖️ Makro fond muvozanatda"
+        desc = "Makro fond muvozanatda"
     MACRO_CACHE.update({
         "timestamp": now_ts, "dxy_dir": dxy_dir, "us10y_dir": us10y_dir,
         "dxy_price": dxy_price, "dxy_chg": dxy_chg,
@@ -699,93 +854,68 @@ def get_gov_macro_filter():
     return MACRO_CACHE
 
 
-def is_market_closed_uz(symbol="GC=F"):
+def is_market_closed_uz():
     now = datetime.now(UZ_TZ)
-    if symbol == "BTC-USD":
-        return False, ("24/7 Kripto (dam olish — likvidlik pastroq)" if now.weekday() in (5, 6) else "24/7 Kripto ochiq")
-    if market_closed_at(symbol, now):
-        return True, "Oltin bozori yopiq (AQSH jadvali bo'yicha)"
+    if market_closed_at("GC=F", now):
+        return True, "Gold bozori yopiq (dam olish)"
     if is_gold_rollover(now):
-        return False, "Oltin rollover vaqti (spred keng)"
+        return False, "Gold rollover vaqti (spred keng)"
     return False, "Bozor ochiq"
 
 
-def get_bank_session(now_uz, macro_desc=""):
+def get_gold_killzone(now_uz):
+    """GOLD eng faol savdo vaqtlari (Toshkent vaqti)."""
     if market_closed_at("GC=F", now_uz):
-        return f"🛌 DAM OLISH (BTC 24/7) | {macro_desc}"
-    hr = now_uz.hour
+        return {"label": "🛌 BOZOR YOPIQ", "active": False, "desc": "Dam olish kunlari", "next_text": "Dushanba 03:00 UZB ochiladi"}
     if is_gold_rollover(now_uz):
-        sess = "⚠️ ROLLOVER (Oltin spred keng)"
-    elif 3 <= hr < 5:
-        sess = "🇦🇺 SIDNEY (ASX/RBA)"
-    elif 5 <= hr < 12:
-        sess = "🇯🇵 TOKIO (TSE/BoJ)"
-    elif 12 <= hr < 13:
-        sess = "🇩🇪 FRANKFURT (FSE)"
-    elif 13 <= hr < 17:
-        sess = "🇬🇧 LONDON (LSE/BoE)"
-    elif 17 <= hr < 23:
-        sess = "🏛️ LONDON + NYU-YORK (FED)"
-    else:
-        sess = "🇺🇸 NYU-YORK (CME/FED)"
-    return f"{sess} | {macro_desc}" if macro_desc else sess
+        return {"label": "⚠️ ROLLOVER", "active": False, "desc": "Spred keng, kuting", "next_text": "1 soatdan so'ng normal holat"}
+    hr = now_uz.hour
+    mn = now_uz.minute
+    mins_now = hr * 60 + mn
+
+    def _left(target_hr):
+        diff = target_hr * 60 - mins_now
+        if diff <= 0:
+            diff += 1440
+        return f"{diff // 60}s {diff % 60:02d}d"
+
+    if 13 <= hr < 16:
+        return {"label": "🇬🇧 LONDON KILLZONE", "active": True, "desc": "Oltin faol harakatda", "next_text": f"NY ochilishiga {_left(17)}"}
+    if 17 <= hr < 22:
+        return {"label": "🔥 LONDON + NY (ENG FAOL)", "active": True, "desc": "Eng yaxshi savdo oynasi", "next_text": f"Yopilishiga {_left(22)}"}
+    if 16 <= hr < 17:
+        return {"label": "⏳ NY OLDIDAN", "active": True, "desc": "Tuzilma shakllanmoqda", "next_text": f"NY Killzonega {_left(17)}"}
+    if 22 <= hr < 24 or hr < 3:
+        return {"label": "🇺🇸 KECHKI NY", "active": False, "desc": "Harakat sekinlashadi", "next_text": f"Rollover/Osiyoga {_left(3)}"}
+    return {"label": "🇯🇵 OSIYO (SUST)", "active": False, "desc": "Kichik diapazon / flet", "next_text": f"London Killzonega {_left(13)}"}
 
 
-def get_crypto_market_meta():
-    now_ts = time.time()
-    if now_ts - BTC_META_CACHE["ts"] < 60:
-        return BTC_META_CACHE
-    buy_pct, sell_pct = BTC_META_CACHE["buy_pct"], BTC_META_CACHE["sell_pct"]
-    funding, chg24 = BTC_META_CACHE["funding"], BTC_META_CACHE["chg24"]
+def get_bank_session(now_uz, macro_desc=""):
+    kz = get_gold_killzone(now_uz)
+    return f"{kz['label']} | {macro_desc}" if macro_desc else kz["label"]
+
+
+def _gold_offset():
     try:
-        lst = fetch_json("https://api.bybit.com/v5/market/account-ratio?category=linear&symbol=BTCUSDT&period=15min&limit=1", 3).get("result", {}).get("list", [])
-        if lst:
-            buy_pct = round(float(lst[0]["buyRatio"]) * 100)
-            sell_pct = round(float(lst[0]["sellRatio"]) * 100)
-    except Exception:
-        pass
-    try:
-        lst2 = fetch_json("https://api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT", 3).get("result", {}).get("list", [])
-        if lst2:
-            if lst2[0].get("fundingRate") is not None:
-                funding = round(float(lst2[0]["fundingRate"]) * 100, 4)
-            if lst2[0].get("price24hPcnt") is not None:
-                chg24 = round(float(lst2[0]["price24hPcnt"]) * 100, 2)
-    except Exception:
-        pass
-    BTC_META_CACHE.update({"ts": now_ts, "buy_pct": buy_pct, "sell_pct": sell_pct, "funding": funding, "chg24": chg24})
-    return BTC_META_CACHE
-
-
-def _offset(yf_sym):
-    try:
-        return float(os.environ.get("XM_OFFSET_GOLD" if yf_sym == "GC=F" else "XM_OFFSET_BTC", "0") or 0)
+        return float(os.environ.get("XM_OFFSET_GOLD", "0") or 0)
     except Exception:
         return 0.0
 
 
-def get_live_spot_info(yf_sym):
+def get_live_spot_info(yf_sym="GC=F"):
     now_ts = time.time()
     with STATE_MEM_LOCK:
         cached = SPOT_CACHE.get(yf_sym)
     if cached and now_ts - cached[0] < 5:
         return cached[1]
-    off = _offset(yf_sym)
+    off = _gold_offset()
     info = None
     try:
-        if yf_sym == "BTC-USD":
-            try:
-                price = float(fetch_json("https://api.coinbase.com/v2/prices/BTC-USD/spot", 3)["data"]["amount"])
-            except Exception:
-                price = float(fetch_json("https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT", 3)["result"]["list"][0]["lastPrice"])
-            if price > 0:
-                info = {"price": price + off, "bid": price + off, "ask": price + off, "spread": 0.0}
-        elif yf_sym == "GC=F":
-            raw = fetch_json("https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD", 3)
-            sp = raw[0]["spreadProfilePrices"][0]
-            bid, ask = float(sp["bid"]), float(sp["ask"])
-            if bid > 0 and ask >= bid:
-                info = {"price": bid + off, "bid": bid + off, "ask": ask + off, "spread": round(max(0.0, ask - bid), 2)}
+        raw = fetch_json("https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD", 5)
+        sp = raw[0]["spreadProfilePrices"][0]
+        bid, ask = float(sp["bid"]), float(sp["ask"])
+        if bid > 0 and ask >= bid:
+            info = {"price": bid + off, "bid": bid + off, "ask": ask + off, "spread": round(max(0.0, ask - bid), 2)}
     except Exception:
         pass
     if info:
@@ -797,42 +927,24 @@ def get_live_spot_info(yf_sym):
     return None
 
 
-CB_GRAN = {"5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
-
-
-def fetch_coinbase_candles(interval):
-    raw = fetch_json("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=%d" % CB_GRAN[interval], 8)
-    return [[r[0], float(r[3]), float(r[2]), float(r[1]), float(r[4]), float(r[5] or 100)] for r in sorted(raw, key=lambda x: x[0])]
-
-
 def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F", keep=140):
     key = (symbol, interval, rng)
     now_ts = time.time()
     with STATE_MEM_LOCK:
         cached = CANDLE_CACHE.get(key)
-    ttl = 900 if interval == "1d" else 15
+    ttl = 900 if interval == "1d" else (10 if interval in ("1m", "5m", "15m") else 15)
     if cached and now_ts - cached[0] < ttl:
         candles = [c[:] for c in cached[1]]
     else:
         raw, last_err = None, None
         for host in ("query1", "query2"):
             try:
-                raw = fetch_json(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}?interval={interval}&range={rng}", 5)
+                raw = fetch_json(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}?interval={interval}&range={rng}", 6)
                 break
             except Exception as e:
                 last_err = e
         if raw is None:
-            cb = None
-            if symbol == "BTC-USD" and interval in CB_GRAN:
-                try:
-                    cb = fetch_coinbase_candles(interval)[-keep:]
-                    with STATE_MEM_LOCK:
-                        CANDLE_CACHE[key] = (now_ts, [c[:] for c in cb])
-                except Exception:
-                    cb = None
-            if cb:
-                candles = cb
-            elif cached:
+            if cached:
                 candles = [c[:] for c in cached[1]]
             else:
                 raise last_err
@@ -855,19 +967,12 @@ def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F", keep=140):
     return candles
 
 
-XM_ASSETS = [
-    {"xm": "GOLD# (XAUUSD)", "yf": "GC=F", "pip": 0.1, "dec": 2, "pip_usd": 10.0, "dur": 60, "min_sl": 60, "macro_gate": True},
-    {"xm": "BTCUSD# (Bitcoin)", "yf": "BTC-USD", "pip": 1.0, "dec": 1, "pip_usd": 1.0, "dur": 60, "min_sl": 120, "macro_gate": False}
-]
-PRO_ASSETS = [dict(x, key=x["yf"] + "|PRO", scheme="pro", xm=x["xm"] + " 🏆PRO") for x in XM_ASSETS]
-
-
 def evaluate_asset_strict(item):
     try:
         sym = item["yf"]
         tkey = item.get("key", sym)
         scheme = item.get("scheme", "main")
-        closed_mkt, close_reason = is_market_closed_uz(sym)
+        closed_mkt, close_reason = is_market_closed_uz()
         spot_info = get_live_spot_info(sym)
         spot = spot_info["price"] if spot_info else None
         live_spread = spot_info["spread"] if spot_info else 0.0
@@ -889,65 +994,42 @@ def evaluate_asset_strict(item):
         now_price = bid_price
         dec, pip_size = item["dec"], item["pip"]
 
+        if scheme == "main":
+            check_price_alerts(bid_price, ask_price)
+
         trader_signal, trader_status, trader_dur = "WAIT", "", 60
         trader_buy_pct, trader_sell_pct = 50, 50
         t_entry, trader_pips = round(now_price, dec), 0
         enter_dt, exit_dt = now_uz, now_uz + timedelta(minutes=60)
-        bm = get_crypto_market_meta() if sym == "BTC-USD" else None
-        btc_funding = bm["funding"] if bm else None
-        btc_chg24 = bm["chg24"] if bm else None
 
         if scheme == "main":
             macro_super_buy = (dxy_dir == "DOWN" and us10y_dir == "DOWN")
             macro_super_sell = (dxy_dir == "UP" and us10y_dir == "UP")
-            live_m5_up = c_m5[-1][4] >= c_m5[-1][1]
-            live_m5_dn = c_m5[-1][4] <= c_m5[-1][1]
             live_m15_up = c_m15[-1][4] >= c_m15[-1][1]
             live_m15_dn = c_m15[-1][4] <= c_m15[-1][1]
             h1_c = [c[4] for c in c_h1[:-1]]
             h1_e20 = ema_val(h1_c[-60:], 20)
             h1_e50 = ema_val(h1_c[-120:], 50)
             h1_e200 = ema_val(h1_c[-140:], 200) if len(h1_c) >= 120 else h1_e50
-            real_b_buy = bm["buy_pct"] if bm else None
-            real_b_sell = bm["sell_pct"] if bm else None
-            if real_b_buy is not None:
-                trader_buy_pct, trader_sell_pct = real_b_buy, real_b_sell
-            else:
-                tr_score = (50 + (12 if now_price > h1_e20 else -12) + (10 if h1_e20 > h1_e50 else -10)
-                            + (8 if now_price > h1_e200 else -8) + (6 if live_m15_up else (-6 if live_m15_dn else 0))
-                            + (6 if macro_super_buy else (-6 if macro_super_sell else 0)))
-                trader_buy_pct = max(5, min(95, tr_score))
-                trader_sell_pct = 100 - trader_buy_pct
-
+            tr_score = (50 + (12 if now_price > h1_e20 else -12) + (10 if h1_e20 > h1_e50 else -10)
+                        + (8 if now_price > h1_e200 else -8) + (6 if live_m15_up else (-6 if live_m15_dn else 0))
+                        + (6 if macro_super_buy else (-6 if macro_super_sell else 0)))
+            trader_buy_pct = max(5, min(95, tr_score))
+            trader_sell_pct = 100 - trader_buy_pct
             if closed_mkt:
-                trader_signal, trader_status, trader_dur = "CLOSED", "🔒 BOZOR YOPIQ", 60
-            elif real_b_buy is None:
-                trader_signal, trader_dur = "WAIT", 60
-                trader_status = f"ℹ️ Real treyder ma'lumoti yo'q (indikator: {'BUY' if trader_buy_pct >= 50 else 'SELL'} {max(trader_buy_pct, trader_sell_pct)}%)"
-            elif trader_buy_pct >= 62 and live_m5_up and now_price > h1_e20:
-                trader_signal, trader_status, trader_dur = "BUY", f"🐋 TOP TREYDERLAR KIRDI: BUY ({trader_buy_pct}%)", 90
-            elif trader_sell_pct >= 62 and live_m5_dn and now_price < h1_e20:
-                trader_signal, trader_status, trader_dur = "SELL", f"🐋 TOP TREYDERLAR KIRDI: SELL ({trader_sell_pct}%)", 90
+                trader_signal, trader_status = "CLOSED", "🔒 BOZOR YOPIQ"
+            elif trader_buy_pct >= 68:
+                trader_signal, trader_status = "BUY", f"🐂 GOLD SENTIMENT: BUY USTUN ({trader_buy_pct}%)"
+            elif trader_sell_pct >= 68:
+                trader_signal, trader_status = "SELL", f"🐻 GOLD SENTIMENT: SELL USTUN ({trader_sell_pct}%)"
             else:
-                trader_signal = "WAIT"
-                trader_status = f"⏳ KUZATUV ({'BUY' if trader_buy_pct >= 50 else 'SELL'} {max(trader_buy_pct, trader_sell_pct)}%)"
-                trader_dur = 60
-
+                trader_signal, trader_status = "WAIT", f"⚖️ NEYTRAL (BUY {trader_buy_pct}% / SELL {trader_sell_pct}%)"
             with STATE_MEM_LOCK:
                 t_saved = TRADER_TIMERS.get(sym)
                 if not t_saved or t_saved["sig"] != trader_signal or now_uz >= t_saved["exit_dt"]:
-                    if t_saved and t_saved["sig"] in ["BUY", "SELL"] and t_saved["sig"] != trader_signal:
-                        old_dir, old_en = t_saved["sig"], t_saved["entry"]
-                        tr_pips = int((now_price - old_en) / pip_size) if old_dir == "BUY" else int((old_en - now_price) / pip_size)
-                        tg_send(f"🐋 <b>TOP TREYDERLAR CHIQDI</b>\n{_esc(item['xm'])} ({old_dir}): {old_en} ➔ {round(now_price, dec)} ({tr_pips:+d}p)")
-                    enter_dt, exit_dt = now_uz, now_uz + timedelta(minutes=trader_dur)
+                    enter_dt, exit_dt = now_uz, now_uz + timedelta(minutes=60)
                     t_entry = round(now_price, dec)
                     TRADER_TIMERS[sym] = {"sig": trader_signal, "enter_dt": enter_dt, "exit_dt": exit_dt, "entry": t_entry}
-                    if trader_signal in ["BUY", "SELL"]:
-                        tk_key = f"TR_{sym}_{trader_signal}_{enter_dt.strftime('%Y%m%d%H%M')}"
-                        if tk_key not in SENT_TG_KEYS:
-                            SENT_TG_KEYS[tk_key] = now_ts
-                            tg_send(f"🐋 <b>TOP TREYDERLAR KIRDI</b>\n{_esc(item['xm'])}: <b>{trader_signal} ({max(trader_buy_pct, trader_sell_pct)}%)</b>\nKirish: {t_entry}")
                 else:
                     enter_dt, exit_dt = t_saved["enter_dt"], t_saved["exit_dt"]
                     t_entry = t_saved.get("entry", round(now_price, dec))
@@ -960,7 +1042,7 @@ def evaluate_asset_strict(item):
             dres = decide_pro(item, c_h1, c_d1, now_price, now_uz, closed_mkt)
             if ONLY_VALIDATED and dres["signal"] in ("BUY", "SELL") and VALIDATION.get(tkey, {}).get("status") != "tasdiqlangan":
                 dres = dict(dres, signal="WAIT", menu_type="⏳ PRO: tekshiruvdan o'tmagan",
-                            why="PRO sxema 2 yillik tekshiruvdan o'tmagan (ONLY_VALIDATED=1)")
+                            why="PRO 2 yillik tekshiruvdan o'tmagan")
         else:
             dres = decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt)
 
@@ -973,75 +1055,93 @@ def evaluate_asset_strict(item):
         vol_ratio, adx = dres["vol_ratio"], dres.get("adx", 20.0)
 
         spread_warn = False
-        if sym == "GC=F" and live_spread > 0 and live_spread >= GOLD_MAX_SPREAD:
+        if live_spread > 0 and live_spread >= GOLD_MAX_SPREAD:
             spread_warn = True
             if signal in ("BUY", "SELL"):
-                signal, menu_type = "WAIT", "⚠️ OLTIN SPRED KENG"
+                signal, menu_type = "WAIT", "⚠️ GOLD SPRED KENG"
                 why_txt = f"Jonli spred yuqori (${live_spread:.2f} >= ${GOLD_MAX_SPREAD:.2f})"
 
+        tp1_hit_flag, be_active_flag = False, False
         with STATE_MEM_LOCK:
             s_saved = SIGNAL_TIMERS.get(tkey)
-            hit_reason = None
-            hit_type = None
-            exit_px = now_price
+            hit_reason, hit_type, exit_px = None, None, now_price
+            state_changed = False
 
             if s_saved and s_saved["sig"] in ["BUY", "SELL"]:
+                entry_ts_cur = int(s_saved["entry_dt"].timestamp())
+                tp1_px = s_saved.get("tp1", s_saved["entry"])
+                be_on = bool(s_saved.get("be_active"))
                 if s_saved["sig"] == "BUY":
                     exit_px = bid_price
+                    eff_sl = s_saved["entry"] if be_on else s_saved["sl"]
                     if exit_px >= s_saved["tp"]:
                         real_p = int(round((exit_px - s_saved["entry"]) / pip_size))
-                        hit_reason = f"✅ TAKE PROFIT ({real_p:+d} pips)"
-                        hit_type = "TP"
-                    elif exit_px <= s_saved["sl"]:
-                        real_p = int(round((exit_px - s_saved["entry"]) / pip_size))
-                        hit_reason = f"❌ STOP LOSS ({real_p:+d} pips)"
-                        hit_type = "SL"
-                elif s_saved["sig"] == "SELL":
+                        hit_reason, hit_type = f"✅ TAKE PROFIT ({real_p:+d}p)", "TP"
+                    elif exit_px <= eff_sl:
+                        if be_on:
+                            hit_reason, hit_type = "⚖️ BREAK-EVEN (0p)", "BE"
+                        else:
+                            real_p = int(round((exit_px - s_saved["entry"]) / pip_size))
+                            hit_reason, hit_type = f"❌ STOP LOSS ({real_p:+d}p)", "SL"
+                    elif (not s_saved.get("tp1_hit")) and exit_px >= tp1_px:
+                        s_saved["tp1_hit"] = True
+                        s_saved["be_active"] = True
+                        state_changed = True
+                        _log_signal_tp1(tkey, entry_ts_cur, now_ts)
+                        alert_send(f"🛡️ <b>TP1 TEGDI — BE YOQILDI: {_esc(item['xm'])}</b>\n\nBUY {tp1_px} ga yetdi! SL kirish ({s_saved['entry']}) ga surildi (zararsiz).")
+                else:
                     exit_px = ask_price
+                    eff_sl = s_saved["entry"] if be_on else s_saved["sl"]
                     if exit_px <= s_saved["tp"]:
                         real_p = int(round((s_saved["entry"] - exit_px) / pip_size))
-                        hit_reason = f"✅ TAKE PROFIT ({real_p:+d} pips)"
-                        hit_type = "TP"
-                    elif exit_px >= s_saved["sl"]:
-                        real_p = int(round((s_saved["entry"] - exit_px) / pip_size))
-                        hit_reason = f"❌ STOP LOSS ({real_p:+d} pips)"
-                        hit_type = "SL"
+                        hit_reason, hit_type = f"✅ TAKE PROFIT ({real_p:+d}p)", "TP"
+                    elif exit_px >= eff_sl:
+                        if be_on:
+                            hit_reason, hit_type = "⚖️ BREAK-EVEN (0p)", "BE"
+                        else:
+                            real_p = int(round((s_saved["entry"] - exit_px) / pip_size))
+                            hit_reason, hit_type = f"❌ STOP LOSS ({real_p:+d}p)", "SL"
+                    elif (not s_saved.get("tp1_hit")) and exit_px <= tp1_px:
+                        s_saved["tp1_hit"] = True
+                        s_saved["be_active"] = True
+                        state_changed = True
+                        _log_signal_tp1(tkey, entry_ts_cur, now_ts)
+                        alert_send(f"🛡️ <b>TP1 TEGDI — BE YOQILDI: {_esc(item['xm'])}</b>\n\nSELL {tp1_px} ga yetdi! SL kirish ({s_saved['entry']}) ga surildi (zararsiz).")
 
-            state_changed = False
-            if s_saved and s_saved["sig"] in ["BUY", "SELL"] and not hit_reason:
-                _sgn = 1 if s_saved["sig"] == "BUY" else -1
-                _pnl = (exit_px - s_saved["entry"]) * _sgn / pip_size
-                _tpp, _slp = s_saved["tp_pips"], s_saved["sl_pips"]
-                if _pnl >= _slp and not s_saved.get("n_1r"):
-                    s_saved["n_1r"] = state_changed = True
-                    alert_send(f"🛡️ <b>BITIM HOLATI: {_esc(item['xm'])} +1R foyda</b>\n\n{s_saved['sig']} {int(_pnl)}p foydada. SL ni kirish ({s_saved['entry']}) ga surish mumkin.")
-                if _pnl >= 0.8 * _tpp and not s_saved.get("n_tp80"):
-                    s_saved["n_tp80"] = state_changed = True
-                    alert_send(f"🎯 <b>BITIM HOLATI: {_esc(item['xm'])} TP ga yaqin</b>\n\nNarx TP ({s_saved['tp']}) yo'lining 80% idan o'tdi.")
-                if _pnl <= -0.8 * _slp and not s_saved.get("n_sl80"):
-                    s_saved["n_sl80"] = state_changed = True
-                    alert_send(f"⚠️ <b>BITIM HOLATI: {_esc(item['xm'])} SL ga yaqin</b>\n\nNarx SL ({s_saved['sl']}) ga yaqinlashdi (80%).")
+                if not hit_reason:
+                    _sgn = 1 if s_saved["sig"] == "BUY" else -1
+                    _pnl = (exit_px - s_saved["entry"]) * _sgn / pip_size
+                    if _pnl >= 0.8 * s_saved["tp_pips"] and not s_saved.get("n_tp80"):
+                        s_saved["n_tp80"] = state_changed = True
+                        alert_send(f"🎯 <b>TP2 GA YAQIN: {_esc(item['xm'])}</b>\n\nNarx TP2 ({s_saved['tp']}) yo'lining 80% idan o'tdi.")
+                    if (not s_saved.get("be_active")) and _pnl <= -0.8 * s_saved["sl_pips"] and not s_saved.get("n_sl80"):
+                        s_saved["n_sl80"] = state_changed = True
+                        alert_send(f"⚠️ <b>SL GA YAQIN: {_esc(item['xm'])}</b>\n\nNarx SL ({s_saved['sl']}) ga yaqinlashdi (80%).")
 
             if hit_reason:
+                entry_ts_cur = int(s_saved["entry_dt"].timestamp())
                 close_key = f"CLOSE_{tkey}_{s_saved['entry_dt'].strftime('%Y%m%d%H%M')}"
                 if close_key not in SENT_TG_KEYS:
                     SENT_TG_KEYS[close_key] = now_ts
-                    record_result(item["xm"], s_saved, exit_px, pip_size, hit_type, now_ts, persist=False)
-                    alert_send(f"🏁 <b>BITIM YOPILDI: {_esc(item['xm'])}</b>\n\n{hit_reason}\nKirish: <b>{s_saved['entry']}</b> ➔ Yopilish: <b>{round(exit_px, dec)}</b>")
+                    rec = record_result(item["xm"], s_saved, exit_px, pip_size, hit_type, now_ts, persist=False)
+                    _log_signal_close(tkey, entry_ts_cur, s_saved["sig"], exit_px, hit_type, rec["pips"], rec["r"], now_ts)
+                    alert_send(f"🏁 <b>BITIM YOPILDI: {_esc(item['xm'])}</b>\n\n{hit_reason}\nKirish: <b>{s_saved['entry']}</b> ➔ Yopilish: <b>{round(exit_px, dec)}</b>\nNatija: <b>{rec['r']:+.2f}R</b>")
                 if hit_type == "SL":
                     LAST_SL[tkey] = {"side": s_saved["sig"], "until": now_ts + sl_dir_cd}
                 elif hit_type == "TP":
                     LAST_SL.pop(tkey, None)
-                COOLDOWN[tkey] = now_ts + cd_hit
+                COOLDOWN[tkey] = now_ts + (cd_exp if hit_type == "BE" else cd_hit)
                 SIGNAL_TIMERS.pop(tkey, None)
                 s_saved = None
                 state_changed = True
                 check_daily_guard()
             elif s_saved and s_saved["sig"] in ["BUY", "SELL"] and now_uz >= s_saved["end_dt"]:
+                entry_ts_cur = int(s_saved["entry_dt"].timestamp())
                 exp_key = f"EXPIRE_{tkey}_{s_saved['entry_dt'].strftime('%Y%m%d%H%M')}"
                 if exp_key not in SENT_TG_KEYS:
                     SENT_TG_KEYS[exp_key] = now_ts
                     rec = record_result(item["xm"], s_saved, exit_px, pip_size, "VAQT", now_ts, persist=False)
+                    _log_signal_close(tkey, entry_ts_cur, s_saved["sig"], exit_px, "VAQT", rec["pips"], rec["r"], now_ts)
                     alert_send(f"⌛ <b>SIGNAL MUDDATI TUGADI: {_esc(item['xm'])}</b>\n\nKirish: {s_saved['entry']} ➔ Joriy: {round(exit_px, dec)}\nNatija: <b>{rec['pips']:+d}p ({rec['r']:+.2f}R)</b>")
                 COOLDOWN[tkey] = now_ts + cd_exp
                 SIGNAL_TIMERS.pop(tkey, None)
@@ -1084,28 +1184,33 @@ def evaluate_asset_strict(item):
                     "sig": signal, "menu_type": menu_type, "accuracy": accuracy, "score": score_txt,
                     "tp_pips": tp_pips, "tp1_pips": tp1_pips, "sl_pips": sl_pips, "dur_mins": dur_mins,
                     "entry_dt": s_entry_dt, "end_dt": s_end_dt,
-                    "entry": locked_entry, "tp": locked_tp, "tp1": locked_tp1, "sl": locked_sl
+                    "entry": locked_entry, "tp": locked_tp, "tp1": locked_tp1, "sl": locked_sl,
+                    "tp1_hit": False, "be_active": False
                 }
                 if signal in ["BUY", "SELL"]:
                     open_key = f"OPEN_{tkey}_{signal}_{s_entry_dt.strftime('%Y%m%d%H%M')}"
                     if open_key not in SENT_TG_KEYS:
                         SENT_TG_KEYS[open_key] = now_ts
+                        _log_signal_open(tkey, scheme, item["xm"], signal, score_txt, menu_type,
+                                         locked_entry, locked_tp1, locked_tp, locked_sl,
+                                         sl_pips, tp1_pips, tp_pips, s_entry_dt.timestamp(), now_ts)
                         em = "🟢" if signal == "BUY" else "🔴"
-                        ex = (f"\n• Spred: ${live_spread:.2f}" if (sym == "GC=F" and live_spread > 0) else "") + \
-                             (f"\n• Funding: {btc_funding:+.4f}%" if (sym == "BTC-USD" and btc_funding is not None) else "")
+                        ex = f"\n• Spred: ${live_spread:.2f}" if live_spread > 0 else ""
                         alert_send(
                             f"{em} <b>YANGI SIGNAL: {_esc(item['xm'])} — {signal} ({score_txt})</b>\n\n"
                             f"📌 <b>{_esc(menu_type)}</b>\n🎯 Kirish: <b>{locked_entry}</b>\n"
                             f"🥇 TP1 (BE): <b>{locked_tp1}</b> (+{tp1_pips}p)\n✅ TP2: <b>{locked_tp}</b> (+{tp_pips}p)\n"
                             f"🛑 SL: <b>{locked_sl}</b> (-{sl_pips}p)\n⚖️ R:R 1:{round(tp_pips / max(1, sl_pips), 2)} | ADX: {adx}{ex}\n"
-                            f"🔎 {_esc(trust_of(item)[1])}\n⏰ {s_entry_dt.strftime('%H:%M')} ➔ {s_end_dt.strftime('%H:%M')} UZB"
+                            f"⏰ {s_entry_dt.strftime('%H:%M')} ➔ {s_end_dt.strftime('%H:%M')} UZB"
                         )
                     state_changed = True
             else:
                 signal, menu_type, accuracy = s_saved["sig"], s_saved["menu_type"], s_saved["accuracy"]
                 score_txt = s_saved.get("score", score_txt)
+                tp1_hit_flag = bool(s_saved.get("tp1_hit"))
+                be_active_flag = bool(s_saved.get("be_active"))
                 if signal in ["BUY", "SELL"]:
-                    why_txt = "Faol signal kuzatilmoqda (TP/SL/vaqt)"
+                    why_txt = "TP1 tegdi — BE da TP2 kutilmoqda" if be_active_flag else "Faol signal kuzatilmoqda (TP1/TP2/SL/vaqt)"
                 tp_pips, sl_pips, dur_mins = s_saved["tp_pips"], s_saved["sl_pips"], s_saved["dur_mins"]
                 tp1_pips = s_saved.get("tp1_pips", max(1, int(tp_pips * 0.5)))
                 s_entry_dt, s_end_dt = s_saved["entry_dt"], s_saved["end_dt"]
@@ -1128,7 +1233,8 @@ def evaluate_asset_strict(item):
             "checks": dres["checks"], "bias": dres["bias"], "ready": dres["ready"],
             "zone": round(dres["zone"], dec), "sup": round(dres["sup"], dec), "res": round(dres["res"], dec),
             "pdh": dres.get("pdh", 0.0), "pdl": dres.get("pdl", 0.0), "adx": adx,
-            "spread": live_spread, "spread_warn": spread_warn, "funding": btc_funding, "chg24": btc_chg24,
+            "spread": live_spread, "spread_warn": spread_warn,
+            "tp1_hit": tp1_hit_flag, "be_active": be_active_flag,
             "need": dres["need"], "trigger": round(dres["trigger"], dec), "trigger_dist": dres["trigger_dist"],
             "scheme": scheme, "key": tkey, "trust": trust_of(item)[0], "trust_text": trust_of(item)[1],
             "session": session_name, "vol_ratio": round(vol_ratio, 1), "bank_active": bank_active,
@@ -1169,8 +1275,7 @@ def get_latest_assets(force=False, background=False):
         if not force and now_ts - CACHE_DATA["timestamp"] < 10 and CACHE_DATA["assets"]:
             return CACHE_DATA["assets"]
         with ThreadPoolExecutor(max_workers=2) as ex:
-            valid = [r for r in ex.map(evaluate_asset_strict, XM_ASSETS) if r is not None]
-            valid += [r for r in ex.map(evaluate_asset_strict, PRO_ASSETS) if r is not None]
+            valid = [r for r in ex.map(evaluate_asset_strict, XM_ASSETS + PRO_ASSETS) if r is not None]
         valid.sort(key=lambda x: (0 if x["signal"] != "WAIT" else 1, -x["accuracy"]))
         if valid:
             CACHE_DATA.update({"timestamp": now_ts, "assets": valid})
@@ -1186,44 +1291,21 @@ def format_tg_menu_reply(cmd):
         return format_stats_text()
     assets = get_latest_assets()
     macro = get_gov_macro_filter()
-    sess = get_bank_session(now_uz, macro["desc"])
+    kz = get_gold_killzone(now_uz)
     if not assets:
-        return "⏳ Bozor ma'lumotlari yuklanmoqda, 5 soniyadan so'ng qayta bosing..."
-
-    if "SESSIYA" in cmd:
-        return (f"🏛️ <b>BANK SESSIYASI VA MAKRO</b>\n⏰ {now_uz.strftime('%H:%M:%S')} UZB\n{_esc(sess)}\n"
+        return "⏳ GOLD ma'lumotlari yuklanmoqda, 5 soniyadan so'ng qayta bosing..."
+    if "SESSIYA" in cmd or "KILLZONE" in cmd:
+        return (f"🏛️ <b>GOLD SESSIYA & KILLZONE</b>\n⏰ {now_uz.strftime('%H:%M:%S')} UZB\n"
+                f"<b>{kz['label']}</b> — {kz['desc']}\n{kz['next_text']}\n\n"
                 f"DXY: <b>{macro['dxy_price'] or '-'}</b> ({macro['dxy_chg']:+.2f}%) | "
                 f"US10Y: <b>{macro['us10y_price'] or '-'}</b> ({macro['us10y_chg']:+.2f}%)")
-
-    if "PRO TREYDER" in cmd or "🏆" in cmd:
-        out = [f"🏆 <b>PRO TREYDERLAR</b>\n⏰ {now_uz.strftime('%H:%M:%S')} UZB"]
-        for a in [x for x in assets if x.get("scheme") == "pro"]:
-            em = "🟢" if a["signal"] == "BUY" else ("🔴" if a["signal"] == "SELL" else "⏳")
-            if a["signal"] == "WAIT":
-                out.append(f"\n{em} <b>{_esc(a['name'])}</b> — {a['ready']}% ({a['bias']})\n{_esc(a.get('why') or a.get('need') or '')}")
-            else:
-                out.append(f"\n{em} <b>{_esc(a['name'])} — {a['signal']} ({a['score']})</b>\nKirish: {a['price']} | TP1: {a['tp1']} | TP2: {a['tp']} | SL: {a['sl']}")
-        return "\n".join(out)
-
-    if "TREYDER" in cmd:
-        out = [f"🐋 <b>TOP TREYDERLAR</b>\n⏰ {now_uz.strftime('%H:%M:%S')} UZB"]
-        for a in [x for x in assets if x.get("scheme") != "pro"]:
-            p_txt = f" ({a['trader_pips']:+d}p)" if a["trader_signal"] in ["BUY", "SELL"] else ""
-            extra = ""
-            if a.get("funding") is not None:
-                extra = f"\n• Funding: {a['funding']:+.4f}%"
-                if a.get("chg24") is not None:
-                    extra += f" | 24s: {a['chg24']:+.2f}%"
-            out.append(f"\n📌 <b>{_esc(a['name'])}</b>\n• {_esc(a['trader_status'])}{p_txt}\n• BUY: {a['trader_buy_pct']}% | SELL: {a['trader_sell_pct']}%{extra}")
-        return "\n".join(out)
-
+    if "SENTIMENT" in cmd or "TREYDER" in cmd and "PRO" not in cmd:
+        a = next((x for x in assets if x.get("scheme") != "pro"), assets[0])
+        return f"🐋 <b>GOLD SENTIMENT</b>\n{_esc(a['trader_status'])}\nBUY: {a['trader_buy_pct']}% | SELL: {a['trader_sell_pct']}%"
     if "SINOV" in cmd or "BACKTEST" in cmd:
         return format_bt_text()
-
-    if "RADAR" in cmd or "QACHON" in cmd:
-        out = ["⏱ <b>SIGNAL QACHON KELADI</b>"]
-        rate = get_signal_rate()
-        out.append(f"📊 {rate['days']} kunda {rate['n']} ta (~{rate['per_day']}/kun)" if rate else "📊 Chastota yig'ilmoqda.")
+    if "QACHON" in cmd or "RADAR" in cmd:
+        out = ["⏱ <b>GOLD SIGNAL QACHON KELADI</b>"]
         for a in assets:
             out.append(f"\n<b>{_esc(a['name'])}</b> — {a['ready']}% | ADX {a.get('adx', '-')} | {a['bias']}")
             for c in a.get("checks", []):
@@ -1231,28 +1313,25 @@ def format_tg_menu_reply(cmd):
             if a["signal"] == "WAIT" and a.get("need"):
                 out.append(f"📍 {_esc(a['need'])}")
         return "\n".join(out)
-
-    if "YOZMA" in cmd:
-        out = [f"📝 <b>YOZMA ANALIZ</b>\n⏰ {now_uz.strftime('%H:%M:%S')} UZB"]
-        for a in assets:
-            st = "KUTISH" if a["signal"] == "WAIT" else f"{a['signal']} ({a['score']})"
-            out.append(f"\n📌 <b>{_esc(a['name'])}</b> — {st} | ADX {a.get('adx', '-')}\nKirish: {a['price']} | TP1: {a['tp1']} | TP2: {a['tp']} | SL: {a['sl']}")
-        return "\n".join(out)
-
-    filtered = [x for x in assets if not (x.get("scheme") == "pro" and x["signal"] == "WAIT")]
-    header = "📊 <b>BARCHA SIGNALLAR</b>"
-    if "SUPER" in cmd:
-        filtered = [a for a in assets if "SUPER" in a["menu_type"]]; header = "💎 <b>SUPER</b>"
+    if "PRO" in cmd:
+        filtered = [x for x in assets if x.get("scheme") == "pro"]
+    elif "SUPER" in cmd:
+        filtered = [a for a in assets if "SUPER" in a["menu_type"]]
     elif "BANKLAR" in cmd:
-        filtered = [a for a in assets if "BANKLAR" in a["menu_type"]]; header = "🏦 <b>BANKLAR IMPULSI</b>"
+        filtered = [a for a in assets if "BANKLAR" in a["menu_type"]]
     elif "SNAYPER" in cmd:
-        filtered = [a for a in assets if "SNAYPER" in a["menu_type"]]; header = "🎯 <b>ULTRA SNAYPER</b>"
+        filtered = [a for a in assets if "SNAYPER" in a["menu_type"]]
+    else:
+        filtered = assets
     if not filtered:
-        return f"{header}\n\n⏳ Hozircha faol signal yo'q."
-    out = [f"{header}\n⏰ {now_uz.strftime('%H:%M:%S')} UZB"]
+        return "⏳ Hozircha faol GOLD signali yo'q."
+    out = [f"📊 <b>GOLD SIGNAL</b>\n⏰ {now_uz.strftime('%H:%M:%S')} UZB"]
     for a in filtered:
         em = "🟢" if a["signal"] == "BUY" else ("🔴" if a["signal"] == "SELL" else "⏳")
-        out.append(f"\n{em} <b>{_esc(a['name'])} — {a['signal']} ({a['score']})</b>\nKirish: {a['price']} | Jonli: {a['live_price']}\nTP1: {a['tp1']} | TP2: {a['tp']} | SL: {a['sl']}")
+        if a["signal"] == "WAIT":
+            out.append(f"\n{em} <b>{_esc(a['name'])}</b> — {a['ready']}% ({a['bias']})\n📍 {_esc(a.get('need') or a.get('why') or '')}")
+        else:
+            out.append(f"\n{em} <b>{_esc(a['name'])} — {a['signal']} ({a['score']})</b>\nKirish: {a['price']} | Jonli: {a['live_price']}\nTP1 (BE): {a['tp1']} | TP2: {a['tp']} | SL: {a['sl']}")
     return "\n".join(out)
 
 
@@ -1268,7 +1347,7 @@ def process_tg_update(upd):
         TG_CHAT_ID = cid
     txt = (msg.get("text") or "").strip()
     if txt.startswith("/start"):
-        tg_send("✅ <b>TREDING SIGNAL BOT FAOL!</b>\nPastdagi tugmalardan birini tanlang 👇", chat_id=cid, with_menu=True)
+        tg_send("✅ <b>GOLD SNAYPER V8 FAOL!</b>\nPastdagi tugmalardan birini tanlang 👇", chat_id=cid, with_menu=True)
     else:
         tg_send(format_tg_menu_reply(txt), chat_id=cid, with_menu=True)
 
@@ -1282,7 +1361,7 @@ def bg_worker():
     time.sleep(2)
     ensure_webhook()
     if NTFY_TOPIC:
-        ntfy_send("✅ Snayper V8 ishga tushdi\nBildirishnomalar ulangan.", 2, ["rocket"])
+        ntfy_send("✅ GOLD Snayper V8 ishga tushdi\nBildirishnomalar ulangan.", 2, ["rocket"])
     tick = 0
     while True:
         BG["last_tick"] = time.time()
@@ -1306,7 +1385,7 @@ def bg_worker():
             except Exception:
                 pass
         f = DATA_STATUS["fails"]
-        time.sleep(20 if f < 2 else min(240, 20 * 2 ** (f - 1)))
+        time.sleep(15 if f < 2 else min(240, 20 * 2 ** (f - 1)))
 
 
 threading.Thread(target=bg_worker, daemon=True).start()
@@ -1314,6 +1393,7 @@ if os.environ.get("AUTO_BACKTEST", "0") == "1":
     threading.Thread(target=bt_worker, daemon=True).start()
 
 
+# ---------- ROUTES ----------
 @app.route('/tg_webhook/<token>', methods=['POST'])
 def tg_webhook(token):
     if not TG_TOKEN or not hmac.compare_digest(token, TG_TOKEN):
@@ -1330,9 +1410,9 @@ def index():
 
 
 MANIFEST = {
-    "name": "XM Gold & BTC — Snayper V8", "short_name": "Snayper V8",
+    "name": "XM GOLD PRO — Snayper V8", "short_name": "GOLD V8",
     "start_url": "/", "display": "standalone", "background_color": "#0b0e14", "theme_color": "#f5b942",
-    "icons": [{"src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23151a23'/%3E%3Ctext x='50%25' y='67%25' text-anchor='middle' font-size='56'%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E", "sizes": "192x192", "type": "image/svg+xml"}]
+    "icons": [{"src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23151a23'/%3E%3Ctext x='50%25' y='67%25' text-anchor='middle' font-size='56'%3E%F0%9F%A5%87%3C/text%3E%3C/svg%3E", "sizes": "192x192", "type": "image/svg+xml"}]
 }
 
 
@@ -1353,12 +1433,15 @@ def service_worker():
 
 @app.route('/health')
 def health():
-    return jsonify({"ok": True, "fails": DATA_STATUS["fails"], "last_error": DATA_STATUS["last_error"],
-                    "bt_running": BT["running"], "persist": PERSIST_ON, "ntfy": bool(NTFY_TOPIC),
-                    "telegram": bool(TG_TOKEN), "mode": get_mode(),
-                    "ai_ready": bool(GEMINI_API_KEY),
-                    "ai_model": AI_MODEL_CACHE.get("model") or GEMINI_MODEL,
-                    "data_age": int(time.time() - CACHE_DATA["timestamp"]) if CACHE_DATA["timestamp"] else None})
+    return jsonify({
+        "ok": True, "asset": "GOLD", "fails": DATA_STATUS["fails"], "last_error": DATA_STATUS["last_error"],
+        "bt_running": BT["running"], "persist": PERSIST_ON, "ntfy": bool(NTFY_TOPIC),
+        "telegram": bool(TG_TOKEN), "mode": get_mode(),
+        "ai_ready": bool(GEMINI_API_KEY),
+        "ai_model": AI_MODEL_CACHE.get("model") or GEMINI_MODEL,
+        "signal_log_count": len(SIGNAL_LOG),
+        "data_age": int(time.time() - CACHE_DATA["timestamp"]) if CACHE_DATA["timestamp"] else None
+    })
 
 
 @app.route('/test_tg')
@@ -1366,14 +1449,14 @@ def test_tg():
     if not _check_admin():
         return jsonify({"ok": False, "error": "unauthorized"}), 403
     ensure_webhook()
-    return jsonify({"ok": tg_send("🔔 <b>TEST XABAR:</b> Bot va veb-ilova faol!", with_menu=True), "chat_id": TG_CHAT_ID})
+    return jsonify({"ok": tg_send("🔔 <b>TEST XABAR:</b> GOLD Snayper V8 faol!", with_menu=True), "chat_id": TG_CHAT_ID})
 
 
 @app.route('/test_ntfy')
 def test_ntfy():
     if not _check_admin():
         return jsonify({"ok": False, "error": "unauthorized"}), 403
-    return jsonify({"ok": ntfy_send("🔔 TEST: ntfy ulandi", 4, ["white_check_mark"]), "topic_set": bool(NTFY_TOPIC)})
+    return jsonify({"ok": ntfy_send("🔔 TEST: GOLD ntfy ulandi", 4, ["white_check_mark"]), "topic_set": bool(NTFY_TOPIC)})
 
 
 @app.route('/backtest')
@@ -1396,7 +1479,7 @@ def run_pro2y_route():
     if time.time() - PRO2["started"] < 1800:
         return jsonify({"ok": False, "msg": "30 daqiqada bir marta"})
     threading.Thread(target=run_pro2y, daemon=True).start()
-    return jsonify({"ok": True, "msg": "Tekshiruv boshlandi (3-10 daqiqa)"})
+    return jsonify({"ok": True, "msg": "GOLD 2 yillik tekshiruv boshlandi"})
 
 
 @app.route('/run_backtest')
@@ -1408,7 +1491,7 @@ def run_backtest_route():
     if time.time() - BT["started"] < 1800:
         return jsonify({"ok": False, "msg": "30 daqiqada bir marta"})
     threading.Thread(target=run_server_backtest, daemon=True).start()
-    return jsonify({"ok": True, "msg": "Sinov boshlandi"})
+    return jsonify({"ok": True, "msg": "GOLD sinovi boshlandi"})
 
 
 @app.route('/speak')
@@ -1433,17 +1516,67 @@ def send_tg():
     return jsonify({"ok": tg_send(_esc(str((request.get_json(silent=True) or {}).get("text", ""))[:1500]))})
 
 
+@app.route('/api/alerts', methods=['GET', 'POST'])
+def api_alerts():
+    if request.method == 'GET':
+        with STATE_MEM_LOCK:
+            return jsonify({"ok": True, "alerts": list(reversed(PRICE_ALERTS))})
+    if not _check_admin():
+        return jsonify({"ok": False, "error": "unauthorized"}), 403
+    body = request.get_json(silent=True) or {}
+    try:
+        price = round(float(body.get("price")), 2)
+    except Exception:
+        return jsonify({"ok": False, "error": "Narx noto'g'ri"}), 400
+    if price <= 0:
+        return jsonify({"ok": False, "error": "Narx musbat bo'lsin"}), 400
+    note = str(body.get("note") or "").strip()[:80]
+    spot_info = get_live_spot_info("GC=F")
+    cur = float(spot_info["price"]) if spot_info else price
+    direction = body.get("dir")
+    if direction not in ("above", "below"):
+        direction = "above" if price >= cur else "below"
+    aid = str(int(time.time() * 1000))
+    row = {"id": aid, "price": price, "dir": direction, "note": note, "created_ts": int(time.time()), "triggered": False}
+    with STATE_MEM_LOCK:
+        PRICE_ALERTS.append(row)
+        del PRICE_ALERTS[:-50]
+    save_state()
+    return jsonify({"ok": True, "alert": row, "alerts": list(reversed(PRICE_ALERTS))})
+
+
+@app.route('/api/alerts/<aid>', methods=['DELETE'])
+def api_alert_delete(aid):
+    if not _check_admin():
+        return jsonify({"ok": False, "error": "unauthorized"}), 403
+    with STATE_MEM_LOCK:
+        PRICE_ALERTS[:] = [a for a in PRICE_ALERTS if str(a.get("id")) != str(aid)]
+    save_state()
+    return jsonify({"ok": True, "alerts": list(reversed(PRICE_ALERTS))})
+
+
 @app.route('/signals_all')
 def signals_all():
     now_uz = datetime.now(UZ_TZ)
     valid = get_latest_assets()
     macro = get_gov_macro_filter()
+    with STATE_MEM_LOCK:
+        alerts = list(reversed(PRICE_ALERTS))
     return jsonify({
-        "assets": valid, "stats": get_stats(), "mode": get_mode(),
-        "macro": {"dxy_price": macro["dxy_price"], "dxy_chg": macro["dxy_chg"], "dxy_dir": macro["dxy_dir"],
-                  "us10y_price": macro["us10y_price"], "us10y_chg": macro["us10y_chg"], "us10y_dir": macro["us10y_dir"]},
+        "assets": valid,
+        "stats": get_stats(),
+        "mode": get_mode(),
+        "signal_log": get_enriched_signal_log(120),
+        "pnl_summary": get_pnl_summary(),
+        "killzone": get_gold_killzone(now_uz),
+        "price_alerts": alerts,
+        "macro": {
+            "dxy_price": macro["dxy_price"], "dxy_chg": macro["dxy_chg"], "dxy_dir": macro["dxy_dir"],
+            "us10y_price": macro["us10y_price"], "us10y_chg": macro["us10y_chg"], "us10y_dir": macro["us10y_dir"]
+        },
         "notify": {"ntfy": bool(NTFY_TOPIC), "telegram": bool(TG_TOKEN), "persist": PERSIST_ON},
-        "today_r": get_today_r(), "rate": get_signal_rate(),
+        "today_r": get_today_r(),
+        "rate": get_signal_rate(),
         "data_age": int(time.time() - CACHE_DATA["timestamp"]) if CACHE_DATA["timestamp"] else None,
         "stale": (not CACHE_DATA["timestamp"]) or (time.time() - CACHE_DATA["timestamp"] > 180),
         "last_error": DATA_STATUS["last_error"] if (time.time() - CACHE_DATA["timestamp"] > 180) else "",
@@ -1453,29 +1586,21 @@ def signals_all():
 
 
 # ====================================================================
-#  AI SNR ANALIZ & GRAFIK API (Tez Google Gemini — 503/timeout himoyali)
+#  AI SNR ANALIZ & GRAFIK API (GOLD only + EMA20/50 + Markerlar)
 # ====================================================================
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip().strip('"').strip("'")
 GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash-lite").strip().replace("models/", "")
 AI_MODEL_CACHE = {"model": "", "models": [], "ts": 0}
 AI_RATE_LIMIT = {}
 AI_TF_MAP = {
-    "1m": ("1m", "1d", 140),
-    "5m": ("5m", "5d", 140),
-    "15m": ("15m", "5d", 140),
-    "30m": ("30m", "5d", 140),
-    "1h": ("1h", "1mo", 140),
-    "4h": ("1h", "3mo", 480),
-    "1d": ("1d", "1y", 200),
+    "1m": ("1m", "1d", 200),
+    "5m": ("5m", "5d", 200),
+    "15m": ("15m", "5d", 200),
+    "30m": ("30m", "5d", 200),
+    "1h": ("1h", "1mo", 200),
+    "4h": ("1h", "3mo", 600),
+    "1d": ("1d", "1y", 260),
 }
-
-
-def _find_item(sym):
-    sym = (sym or "GC=F").strip()
-    for x in XM_ASSETS:
-        if x["yf"] == sym:
-            return x
-    return XM_ASSETS[0]
 
 
 def _agg_4h(h1_candles):
@@ -1500,33 +1625,42 @@ def _normalize_candles(candles, dec):
     for c in candles:
         t = int(c[0])
         by_ts[t] = {
-            "time": t,
-            "open": round(float(c[1]), dec),
-            "high": round(float(c[2]), dec),
-            "low": round(float(c[3]), dec),
-            "close": round(float(c[4]), dec),
+            "time": t, "open": round(float(c[1]), dec), "high": round(float(c[2]), dec),
+            "low": round(float(c[3]), dec), "close": round(float(c[4]), dec),
         }
     return [by_ts[k] for k in sorted(by_ts)]
 
 
-def _load_snr_bundle(sym, tf):
-    item = _find_item(sym)
+def _ema_series(raw_candles, period, dec, visible_times):
+    if not raw_candles:
+        return []
+    k = 2.0 / (period + 1)
+    e = float(raw_candles[0][4])
+    by_t = {}
+    for c in raw_candles:
+        e = float(c[4]) * k + e * (1.0 - k)
+        by_t[int(c[0])] = round(e, dec)
+    return [{"time": t, "value": by_t[t]} for t in visible_times if t in by_t]
+
+
+def _load_snr_bundle(tf):
     tf = (tf or "15m").strip().lower()
     if tf not in AI_TF_MAP:
         tf = "15m"
     interval, rng, keep = AI_TF_MAP[tf]
-    spot_info = get_live_spot_info(item["yf"])
+    spot_info = get_live_spot_info("GC=F")
     spot = spot_info["price"] if spot_info else None
     spread = spot_info["spread"] if spot_info else 0.0
 
-    raw = fetch_tf_candles(interval, rng, spot, item["yf"], keep=keep)
-    candles = _agg_4h(raw)[-140:] if tf == "4h" else raw[-140:]
+    raw = fetch_tf_candles(interval, rng, spot, "GC=F", keep=keep)
+    full = _agg_4h(raw) if tf == "4h" else raw
+    candles = full[-160:]
     if not candles:
         raise RuntimeError("Shamchalar olinmadi")
 
     pdh, pdl = 0.0, 0.0
     try:
-        h1 = fetch_tf_candles("1h", "1mo", spot, item["yf"], keep=140)
+        h1 = fetch_tf_candles("1h", "1mo", spot, "GC=F", keep=140)
         if len(h1) > 10:
             pdh, pdl = find_prev_day_levels(h1[:-1], h1[-1][0])
     except Exception:
@@ -1534,8 +1668,12 @@ def _load_snr_bundle(sym, tf):
 
     live_price = float(spot if spot else candles[-1][4])
     macro = get_gov_macro_filter()
-    snr = analyze_snr(item, candles, live_price, macro=macro, tf=tf, pdh=pdh, pdl=pdl)
-    return item, tf, live_price, spread, macro, snr, _normalize_candles(candles, item["dec"])
+    snr = analyze_snr(GOLD_ITEM, candles, live_price, macro=macro, tf=tf, pdh=pdh, pdl=pdl)
+    norm = _normalize_candles(candles, GOLD_ITEM["dec"])
+    vis_t = [x["time"] for x in norm]
+    ema20 = _ema_series(full, 20, GOLD_ITEM["dec"], vis_t)
+    ema50 = _ema_series(full, 50, GOLD_ITEM["dec"], vis_t)
+    return GOLD_ITEM, tf, live_price, spread, macro, snr, norm, ema20, ema50
 
 
 def _zrng(z):
@@ -1549,8 +1687,7 @@ def _fallback_snr_reply(item, snr, macro):
     return (
         f"S/R ({snr['tf'].upper()}) — {item['xm']}\n"
         f"Holat: {snr['zone_status']}. Trend: {snr['trend']} | ADX {snr['adx']} | RSI {snr['rsi']}\n"
-        f"Tayanch: {ns['label']} ({_zrng(ns)}, {ns['touches']}x) | "
-        f"Qarshilik: {nr['label']} ({_zrng(nr)}, {nr['touches']}x)\n"
+        f"Tayanch: {ns['label']} ({_zrng(ns)}, {ns['touches']}x) | Qarshilik: {nr['label']} ({_zrng(nr)}, {nr['touches']}x)\n"
         f"Shartli {snr['side']}: Kirish {snr['entry']} • SL {snr['sl']} (-{snr['sl_pips']}p)\n"
         f"TP1 {snr['tp1']} (1:{snr['rr1']}) • TP2 {snr['tp2']} (1:{snr['rr2']}) • TP3 {snr['tp3']} (1:{snr['rr3']})\n"
         f"Makro: DXY {macro.get('dxy_dir', '-')} | US10Y {macro.get('us10y_dir', '-')}\n"
@@ -1561,8 +1698,7 @@ def _fallback_snr_reply(item, snr, macro):
 def _extract_http_err(e):
     msg = ""
     try:
-        raw = e.read().decode("utf-8", errors="ignore")
-        j = json.loads(raw)
+        j = json.loads(e.read().decode("utf-8", errors="ignore"))
         msg = (j.get("error") or {}).get("message") or ""
     except Exception:
         msg = ""
@@ -1576,23 +1712,17 @@ def _list_gemini_models(force=False):
         return AI_MODEL_CACHE["models"], ""
     if not GEMINI_API_KEY:
         return [], "GEMINI_API_KEY ulanmagan"
-    url = "https://generativelanguage.googleapis.com/v1beta/models"
-    req = urllib.request.Request(url, headers={"x-goog-api-key": GEMINI_API_KEY}, method="GET")
+    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models",
+                                 headers={"x-goog-api-key": GEMINI_API_KEY}, method="GET")
     try:
         with urllib.request.urlopen(req, timeout=8) as r:
             data = json.loads(r.read().decode("utf-8"))
         bad = ("tts", "image", "imagen", "veo", "embedding", "audio", "robotics", "computer-use", "deep-research")
-        names = []
-        for m in data.get("models") or []:
-            methods = m.get("supportedGenerationMethods") or []
-            if "generateContent" not in methods:
-                continue
-            name = str(m.get("name") or "").replace("models/", "").strip()
-            if not name or any(b in name.lower() for b in bad):
-                continue
-            names.append(name)
-        AI_MODEL_CACHE["models"] = names
-        AI_MODEL_CACHE["ts"] = now_ts
+        names = [str(m.get("name") or "").replace("models/", "").strip()
+                 for m in data.get("models") or []
+                 if "generateContent" in (m.get("supportedGenerationMethods") or [])
+                 and not any(b in str(m.get("name") or "").lower() for b in bad)]
+        AI_MODEL_CACHE.update({"models": names, "ts": now_ts})
         return names, ""
     except urllib.error.HTTPError as e:
         return [], _extract_http_err(e)
@@ -1605,15 +1735,9 @@ def _try_gemini_model(model_name, prompt_text, timeout=10, use_thinking_off=True
     gen_cfg = {"temperature": 0.25, "maxOutputTokens": 700}
     if use_thinking_off and "2.5" in model_name:
         gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
-    payload = {
-        "contents": [{"parts": [{"text": prompt_text}]}],
-        "generationConfig": gen_cfg,
-    }
     req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
-        method="POST",
+        url, data=json.dumps({"contents": [{"parts": [{"text": prompt_text}]}], "generationConfig": gen_cfg}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY}, method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -1636,30 +1760,18 @@ def _try_gemini_model(model_name, prompt_text, timeout=10, use_thinking_off=True
 
 def _call_gemini(prompt_text, timeout=10):
     if not GEMINI_API_KEY:
-        return None, "GEMINI_API_KEY ulanmagan (Render Environment'ga qo'shing)"
-
+        return None, "GEMINI_API_KEY ulanmagan"
     deadline = time.time() + 20.0
     candidates = []
-    for m in (
-        AI_MODEL_CACHE.get("model"),
-        GEMINI_MODEL,
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash-lite",
-        "gemini-2.0-flash",
-        "gemini-flash-latest",
-        "gemini-2.5-flash",
-    ):
+    for m in (AI_MODEL_CACHE.get("model"), GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-flash"):
         if m and m not in candidates:
             candidates.append(m)
-
-    last_err = ""
-    need_discover = False
+    last_err, need_discover = "", False
     for m in candidates:
         left = deadline - time.time()
         if left < 3.0:
             break
-        per_req = min(timeout, max(4, int(left)))
-        text, code, err = _try_gemini_model(m, prompt_text, timeout=per_req)
+        text, code, err = _try_gemini_model(m, prompt_text, timeout=min(timeout, max(4, int(left))))
         if text:
             AI_MODEL_CACHE["model"] = m
             return text, ""
@@ -1676,14 +1788,11 @@ def _call_gemini(prompt_text, timeout=10):
                 AI_MODEL_CACHE["model"] = ""
             continue
         return None, err
-
     if need_discover and deadline - time.time() >= 4.0:
         avail, lerr = _list_gemini_models(force=True)
         if lerr:
             return None, lerr
-        lite = [x for x in avail if "lite" in x.lower() and x not in candidates]
-        flash = [x for x in avail if "flash" in x.lower() and x not in candidates and x not in lite]
-        for m in (lite + flash)[:3]:
+        for m in ([x for x in avail if "lite" in x.lower() and x not in candidates] + [x for x in avail if "flash" in x.lower() and x not in candidates])[:3]:
             left = deadline - time.time()
             if left < 3.0:
                 break
@@ -1702,26 +1811,22 @@ def api_ai_models():
     if not _check_admin():
         return jsonify({"ok": False, "error": "unauthorized"}), 403
     models, err = _list_gemini_models(force=True)
-    return jsonify({
-        "ok": not err,
-        "key_set": bool(GEMINI_API_KEY),
-        "env_model": GEMINI_MODEL,
-        "active_model": AI_MODEL_CACHE.get("model") or "",
-        "available": models[:25],
-        "error": err,
-    })
+    return jsonify({"ok": not err, "key_set": bool(GEMINI_API_KEY), "env_model": GEMINI_MODEL,
+                    "active_model": AI_MODEL_CACHE.get("model") or "", "available": models[:25], "error": err})
 
 
 @app.route('/api/candles')
 def api_candles():
-    sym = request.args.get("sym", "GC=F")
     tf = request.args.get("tf", "15m")
     try:
-        item, tf, live_price, spread, macro, snr, candles = _load_snr_bundle(sym, tf)
+        item, tf, live_price, spread, macro, snr, candles, ema20, ema50 = _load_snr_bundle(tf)
         return jsonify({
             "ok": True, "sym": item["yf"], "name": item["xm"], "tf": tf,
-            "dec": item["dec"], "pip": item["pip"], "live_price": round(live_price, item["dec"]),
-            "spread": spread, "candles": candles, "snr": snr, "ai_ready": bool(GEMINI_API_KEY),
+            "dec": item["dec"], "pip": item["pip"],
+            "live_price": round(live_price, item["dec"]), "spread": spread,
+            "candles": candles, "ema20": ema20, "ema50": ema50,
+            "markers": get_enriched_signal_log(200),
+            "snr": snr, "updated_ts": int(time.time()), "ai_ready": bool(GEMINI_API_KEY),
         })
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)[:180]}), 500
@@ -1739,17 +1844,16 @@ def api_ai_analiz():
 
     body = request.get_json(silent=True) or {}
     query = str(body.get("query") or "Manga SNR analiz qiber.").strip()[:400]
-    sym = str(body.get("sym") or "GC=F")
     tf = str(body.get("tf") or "15m")
 
     try:
-        item, tf, live_price, spread, macro, snr, candles = _load_snr_bundle(sym, tf)
+        item, tf, live_price, spread, macro, snr, candles, ema20, ema50 = _load_snr_bundle(tf)
     except Exception as e:
         return jsonify({"ok": False, "error": f"Grafik ma'lumot xatosi: {str(e)[:140]}"}), 500
 
     active_sig = None
     for a in CACHE_DATA.get("assets") or []:
-        if a.get("yf") == item["yf"] and a.get("scheme") != "pro":
+        if a.get("scheme") != "pro":
             active_sig = {
                 "signal": a.get("signal"), "score": a.get("score"),
                 "menu_type": a.get("menu_type"), "price": a.get("price"),
@@ -1759,49 +1863,27 @@ def api_ai_analiz():
             break
 
     context = {
-        "asset": item["xm"],
-        "timeframe": tf,
-        "live_price": round(live_price, item["dec"]),
-        "spread": spread,
-        "session": get_bank_session(datetime.now(UZ_TZ), macro.get("desc", "")),
-        "macro": {
-            "dxy_price": macro.get("dxy_price"), "dxy_dir": macro.get("dxy_dir"),
-            "us10y_price": macro.get("us10y_price"), "us10y_dir": macro.get("us10y_dir"),
-        },
-        "snr_math": snr,
-        "snayper_v8_signal": active_sig,
+        "asset": item["xm"], "timeframe": tf, "live_price": round(live_price, item["dec"]),
+        "spread": spread, "killzone": get_gold_killzone(datetime.now(UZ_TZ)),
+        "macro": {"dxy_price": macro.get("dxy_price"), "dxy_dir": macro.get("dxy_dir"),
+                  "us10y_price": macro.get("us10y_price"), "us10y_dir": macro.get("us10y_dir")},
+        "snr_math": snr, "snayper_v8_signal": active_sig,
     }
-
     prompt = (
-        "Sen 'Snayper V8' ilovasi ichidagi professional texnik analiz yordamchisisan.\n"
-        "QAT'IY QOIDALAR:\n"
-        "1) Faqat o'zbek tilida (lotin yozuvida), qisqa va aniq javob ber (5-8 qator).\n"
-        "2) Narxlarni O'ZINGDAN O'YLAB TOPMA va o'zgartirma — faqat quyidagi JSON dagi aniq raqamlarni ishlat.\n"
-        "3) Kirish/SL/TP larni 'shartli texnik reja' deb atab yoz, 100% foyda kafolatlama.\n"
-        "4) Agar foydalanuvchi SNR analiz so'rasa: zona holati, tasdiqlangan S/R, shartli yo'nalish, Kirish, SL, TP1/TP2/TP3 va makro ta'sirini ixcham yoz.\n\n"
-        f"FOYDALANUVCHI SAVOLI: {query}\n\n"
-        f"BOZOR VA SNR MA'LUMOTLARI (JSON):\n{json.dumps(context, ensure_ascii=False)}"
+        "Sen 'GOLD Snayper V8' ilovasi ichidagi professional texnik analiz yordamchisisan.\n"
+        "QOIDALAR:\n1) Faqat o'zbek tilida (lotin), qisqa va aniq javob ber (5-8 qator).\n"
+        "2) Narxlarni o'zingdan o'ylab topma — faqat JSON dagi raqamlarni ishlat.\n"
+        "3) Kirish/SL/TP larni 'shartli texnik reja' deb atab yoz, foyda kafolatlama.\n\n"
+        f"SAVOL: {query}\n\nJSON:\n{json.dumps(context, ensure_ascii=False)}"
     )
-
     ai_text, ai_err = _call_gemini(prompt)
-    if ai_text:
-        reply, ai_used = ai_text, True
-    else:
-        reply, ai_used = _fallback_snr_reply(item, snr, macro), False
-
+    reply, ai_used = (ai_text, True) if ai_text else (_fallback_snr_reply(item, snr, macro), False)
     return jsonify({
-        "ok": True,
-        "ai_used": ai_used,
-        "ai_note": ai_err,
-        "reply": reply,
-        "sym": item["yf"],
-        "name": item["xm"],
-        "tf": tf,
-        "dec": item["dec"],
-        "live_price": round(live_price, item["dec"]),
-        "spread": spread,
-        "snr": snr,
-        "candles": candles,
+        "ok": True, "ai_used": ai_used, "ai_note": ai_err, "reply": reply,
+        "sym": item["yf"], "name": item["xm"], "tf": tf, "dec": item["dec"],
+        "live_price": round(live_price, item["dec"]), "spread": spread,
+        "snr": snr, "candles": candles, "ema20": ema20, "ema50": ema50,
+        "markers": get_enriched_signal_log(200), "updated_ts": int(time.time()),
     })
 
 
