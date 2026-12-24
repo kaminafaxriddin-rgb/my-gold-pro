@@ -13,11 +13,11 @@ except Exception:
     NY_TZ = None
 
 # Hamma chegaralar shu yerda. backtest.py ularni o'zgartirib sinab ko'ra oladi.
-# Rejimlar: strict (eng qattiq), normal (tavsiya), relaxed (eng yumshoq).
+# Rejimlar: strict (eng qattiq), normal (tavsiya - kuchaytirilgan), relaxed (eng yumshoq).
 COMMON = {
-    "sl_atr_mult": 1.5,        # SL = ATR * shu son
+    "sl_atr_mult": 1.8,        # SL = ATR * shu son (shovqindan himoya uchun 1.5 -> 1.8)
     "min_rr_level": 1.4,       # TP yo'lidagi daraja bilan eng kam R:R
-    "level_buffer_atr": 0.15,  # TP darajadan shuncha ATR oldin qo'yiladi
+    "level_buffer_atr": 0.2,   # TP darajadan shuncha ATR oldin qo'yiladi
     "rr_super": 2.5,
     "rr_bank": 2.0,
     "rr_sniper": 2.0,
@@ -25,48 +25,48 @@ COMMON = {
 }
 MODES = {
     "strict": {
-        "ext_max_atr": 1.8,
-        "exhaust_max_atr": 4.5,
-        "pullback_touch_atr": 0.4,
+        "ext_max_atr": 1.5,
+        "exhaust_max_atr": 3.8,
+        "pullback_touch_atr": 0.35,
         "min_score": 7,
         "min_rr_level": 1.5,
         "h1_need_cross": 1,
-        "h1_rsi_lo": 25,
-        "h1_rsi_hi": 75,
+        "h1_rsi_lo": 38,
+        "h1_rsi_hi": 62,
         "macro_gate": 2,
         "need_h4": 1,
-        "min_adx": 18,
+        "min_adx": 22,
         "quiet_atr_ratio": 1.05,
-        "normal_atr_ratio": 0.80,
+        "normal_atr_ratio": 0.85,
     },
     "normal": {
-        "ext_max_atr": 2.2,
-        "exhaust_max_atr": 6.0,
-        "pullback_touch_atr": 0.6,
-        "min_score": 6,
-        "h1_need_cross": 0,
-        "h1_rsi_lo": 15,
-        "h1_rsi_hi": 85,
+        "ext_max_atr": 1.6,
+        "exhaust_max_atr": 4.0,
+        "pullback_touch_atr": 0.4,
+        "min_score": 7,
+        "h1_need_cross": 1,
+        "h1_rsi_lo": 35,
+        "h1_rsi_hi": 65,
         "macro_gate": 1,
         "need_h4": 1,
-        "min_adx": 14,
-        "quiet_atr_ratio": 0.95,
-        "normal_atr_ratio": 0.70,
+        "min_adx": 20,
+        "quiet_atr_ratio": 1.00,
+        "normal_atr_ratio": 0.80,
     },
     "relaxed": {
-        "ext_max_atr": 3.0,
-        "exhaust_max_atr": 8.0,
-        "pullback_touch_atr": 0.9,
-        "min_score": 5,
+        "ext_max_atr": 2.4,
+        "exhaust_max_atr": 6.0,
+        "pullback_touch_atr": 0.7,
+        "min_score": 6,
         "min_rr_level": 1.2,
         "h1_need_cross": 0,
-        "h1_rsi_lo": 0,
-        "h1_rsi_hi": 100,
+        "h1_rsi_lo": 25,
+        "h1_rsi_hi": 75,
         "macro_gate": 0,
         "need_h4": 0,
-        "min_adx": 0,
+        "min_adx": 14,
         "quiet_atr_ratio": 0.85,
-        "normal_atr_ratio": 0.60,
+        "normal_atr_ratio": 0.65,
     },
 }
 PARAMS = {}
@@ -201,7 +201,7 @@ def adx_val(cs, p=14):
 
 
 def find_levels(cs, k=3):
-    """H1 shamlaridan tayanch (pivot low) va qarshilik (pivot high) darajalarini topadi."""
+    """Shamlardan tayanch (pivot low) va qarshilik (pivot high) darajalarini topadi."""
     highs, lows = [], []
     if len(cs) < 2 * k + 1:
         return highs, lows
@@ -244,7 +244,7 @@ def build_h4_closes(h1_closed):
 
 
 def _to_ny(dt):
-    """Har qanday datetime'ni DST'ga mos America/New_York vaqtiga aylantiradi."""
+    """Timezone-aware datetime'ni DST'ga mos America/New_York vaqtiga aylantiradi."""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     if NY_TZ is not None:
@@ -347,9 +347,15 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
     h1_e20 = ema_val(h1_c[-60:], 20)
     h1_e50 = ema_val(h1_c[-120:], 50)
     h1_rsi = rsi_val(h1_c, 14)
+    h1_atr = atr_val(h1_closed, 14)
 
     c_h4 = build_h4_closes(h1_closed)
-    if len(c_h4) >= 20:
+    if len(c_h4) >= 22:
+        h4_e20 = ema_val(c_h4[-40:], 20)
+        h4_e20_prev = ema_val(c_h4[-42:-2], 20)
+        h4_up = now_price > h4_e20 and h4_e20 >= h4_e20_prev
+        h4_dn = now_price < h4_e20 and h4_e20 <= h4_e20_prev
+    elif len(c_h4) >= 20:
         h4_e20 = ema_val(c_h4[-40:], 20)
         h4_up, h4_dn = now_price > h4_e20, now_price < h4_e20
     else:
@@ -397,12 +403,15 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
     min_adx = P.get("min_adx", 0)
     adx_ok = (min_adx <= 0) or (adx >= min_adx)
 
-    # ---------- M5 tasdiq (yopilgan sham + EMA9) ----------
+    # ---------- M5 tasdiq (yopilgan sham tanasi >= 30% + EMA9) ----------
     m5c = c_m5[:-1]
     m5_e9 = ema_val([c[4] for c in m5c[-40:]], 9)
+    m5_last = m5c[-1]
+    m5_rng = max(1e-9, m5_last[2] - m5_last[3])
+    m5_body = abs(m5_last[4] - m5_last[1]) / m5_rng
     m5_ok = {
-        "BUY": m5c[-1][4] > m5c[-1][1] and now_price > m5_e9,
-        "SELL": m5c[-1][4] < m5c[-1][1] and now_price < m5_e9,
+        "BUY": m5_last[4] > m5_last[1] and m5_body >= 0.30 and now_price > m5_e9,
+        "SELL": m5_last[4] < m5_last[1] and m5_body >= 0.30 and now_price < m5_e9,
     }
 
     rollover = (sym == "GC=F") and is_gold_rollover(now_uz)
@@ -413,8 +422,11 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
 
     sl_atr = max(min_sl, int(P["sl_atr_mult"] * atr / pip))
 
-    # ---------- Tayanch / qarshilik va PDH/PDL darajalari ----------
-    lv_highs, lv_lows = find_levels(h1_closed[-120:])
+    # ---------- Tayanch / qarshilik (H1 + M15 + PDH/PDL) ----------
+    lv_hi_h1, lv_lo_h1 = find_levels(h1_closed[-120:], k=3)
+    lv_hi_m15, lv_lo_m15 = find_levels(m15c[-96:], k=3)
+    lv_highs = lv_hi_h1 + lv_hi_m15
+    lv_lows = lv_lo_h1 + lv_lo_m15
     pdh, pdl = find_prev_day_levels(h1_closed, c_h1[-1][0])
     if pdh:
         lv_highs.append(pdh)
@@ -423,28 +435,37 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
     sup = max([x for x in lv_lows if x < now_price], default=0.0)
     resi = min([x for x in lv_highs if x > now_price], default=0.0)
     sl_dist = sl_atr * pip
-    lvl_buf = P["level_buffer_atr"] * atr
-    rng_hi = max(highs[-12:])
-    rng_lo = min(lows[-12:])
+    lvl_buf = P["level_buffer_atr"] * max(atr, h1_atr * 0.5)
+    # 20 ta M15 sham (5 soatlik struktura)
+    rng_hi = max(highs[-20:])
+    rng_lo = min(lows[-20:])
 
     def side_eval(side):
         b = side == "BUY"
         pts = buy_pts if b else sell_pts
         ext_atr = (now_price - e20) / atr
+        touch = P["pullback_touch_atr"] * atr
         if b:
-            ext_ok = ext_atr <= P["ext_max_atr"] and rsi < 70
+            ext_ok = ext_atr <= P["ext_max_atr"] and rsi < 68
             swing = (now_price - min(lows[-16:])) / atr
-            touch = P["pullback_touch_atr"] * atr
-            pullback = any(lows[i] <= e20 + touch for i in range(-8, 0)) and last_c > e9 and last_c > e20
-            brk = now_price > rng_hi
+            # Oxirgi 3 ta yopilgan shamda (45 daq) EMA20 ga qaytish va hozir ham EMA9/20 ustida
+            pullback = (
+                any(lows[i] <= e20 + touch for i in range(-3, 0))
+                and last_c > e9 and last_c > e20 and now_price > e9 and ext_atr <= 1.4
+            )
+            # Breakout: yopilgan sham + jonli narx 5 soatlik High ustida
+            brk = last_c > rng_hi and now_price > rng_hi
         else:
-            ext_ok = ext_atr >= -P["ext_max_atr"] and rsi > 30
+            ext_ok = ext_atr >= -P["ext_max_atr"] and rsi > 32
             swing = (max(highs[-16:]) - now_price) / atr
-            touch = P["pullback_touch_atr"] * atr
-            pullback = any(highs[i] >= e20 - touch for i in range(-8, 0)) and last_c < e9 and last_c < e20
-            brk = now_price < rng_lo
+            pullback = (
+                any(highs[i] >= e20 - touch for i in range(-3, 0))
+                and last_c < e9 and last_c < e20 and now_price < e9 and ext_atr >= -1.4
+            )
+            brk = last_c < rng_lo and now_price < rng_lo
+
         exh_ok = swing <= P["exhaust_max_atr"]
-        brk = brk and abs(ext_atr) <= 1.5 and vol_ratio >= 1.1
+        brk = brk and abs(ext_atr) <= 1.5 and vol_ratio >= 1.25
         trigger = pullback or brk
         h4 = h4_up if b else h4_dn
         h1ok = h1_ok[side]
@@ -454,12 +475,16 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
             macro_bonus = 1 + int(adx >= 22)
         score = min(10, round(pts / 8 * 3) + int(h4) + int(h1ok) + macro_bonus + int(trigger) + int(ext_ok and exh_ok) + int(m5_ok[side]))
 
-        room = ((resi - now_price - lvl_buf) if resi else None) if b else ((now_price - sup - lvl_buf) if sup else None)
-        lvl_ok = room is None or room >= P["min_rr_level"] * sl_dist
+        if b:
+            room = (resi - now_price - lvl_buf) if resi else None
+            lvl_ok = (room >= P["min_rr_level"] * sl_dist) if room is not None else (h1_rsi < 60)
+        else:
+            room = (now_price - sup - lvl_buf) if sup else None
+            lvl_ok = (room >= P["min_rr_level"] * sl_dist) if room is not None else (h1_rsi > 40)
 
         reasons = []
         if not h1ok:
-            reasons.append("H1 trend " + ("yuqoriga" if b else "pastga") + " emas")
+            reasons.append("H1 trend " + ("yuqoriga" if b else "pastga") + " emas yoki RSI chegarada")
         macro_pass = (not macro_gate_on) or macro_allow[side]
         if not macro_pass:
             reasons.append("Makro (DXY va US10Y) qarshi")
@@ -468,7 +493,7 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
         if not exh_ok:
             reasons.append("Katta harakat allaqachon bo'lib o'tgan (kirish kech)")
         if not trigger:
-            reasons.append("Pullback yoki breakout tasdig'i yo'q")
+            reasons.append("Pullback yoki yopilgan breakout tasdig'i yo'q")
         if not m5_ok[side]:
             reasons.append("M5 tasdiq yo'q")
         if not lvl_ok:
@@ -518,7 +543,7 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
             h4_pass = S["h4"] or P["need_h4"] < 1
             if S["ok"] and h4_pass:
                 h1_dir = h1_c[-1] > h1_o[-1] if b else h1_c[-1] < h1_o[-1]
-                if ((macro_sup[side] if macro_gate_on else (adx >= 25)) and vol_ratio >= 1.2 and S["pts"] >= 7):
+                if ((macro_sup[side] if macro_gate_on else (adx >= 25)) and vol_ratio >= 1.25 and S["pts"] >= 7):
                     chosen, cat, rr, dur = side, "💎 KUCHLI TREND SXEMASI (SUPER)", P["rr_super"], 120
                 elif vol_ratio >= 1.4 and strong_h1 and h1_dir:
                     chosen, cat, rr, dur = side, "🏦 BANKLAR IMPULSI (BOSHLANG'ICH)", P["rr_bank"], 90
@@ -568,10 +593,10 @@ def decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt=
         need, trig = "", 0.0
     elif res["bias"] == "BUY":
         trig = rng_hi
-        need = "Narx ~%s (EMA20) ga tushib qaytishi yoki %s dan yuqori chiqishi kerak" % (round(e20, dec), round(rng_hi, dec))
+        need = "Narx ~%s (EMA20) ga tushib qaytishi yoki %s dan yuqori yopilishi kerak" % (round(e20, dec), round(rng_hi, dec))
     else:
         trig = rng_lo
-        need = "Narx ~%s (EMA20) ga ko'tarilib qaytishi yoki %s dan pastga tushishi kerak" % (round(e20, dec), round(rng_lo, dec))
+        need = "Narx ~%s (EMA20) ga ko'tarilib qaytishi yoki %s dan pastga yopilishi kerak" % (round(e20, dec), round(rng_lo, dec))
 
     res.update({
         "need": need, "trigger": trig, "trigger_dist": int(abs(now_price - trig) / pip) if trig else 0,
