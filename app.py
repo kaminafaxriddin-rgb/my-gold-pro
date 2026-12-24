@@ -23,14 +23,13 @@ import backtest as bt_mod
 app = Flask(__name__)
 
 TG_TOKEN = (os.environ.get("TELEGRAM_TOKEN") or os.environ.get("BOT_TOKEN") or "").strip()
-TG_CHAT_ID = (os.environ.get("TELEGRAM_CHAT_ID") or "7809152940").strip()
+TG_CHAT_ID = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
 ADMIN_KEY = (os.environ.get("ADMIN_KEY") or "").strip()
 
-# Eslatma: Repo YOPIQ (private) bo'lsin! Imkon bo'lsa NTFY_TOPIC'ni Render Environment'ga ko'chiring.
-DEFAULT_NTFY_TOPIC = "gold-btc-yxzle7y04cjgyd"
+# Xavfsizlik: NTFY_TOPIC va TELEGRAM_CHAT_ID ni Render Environment'ga kiriting!
 DEFAULT_SITE = "https://my-gold-pro.onrender.com"
 _nt = (os.environ.get("NTFY_TOPIC") or "").strip()
-NTFY_TOPIC = "" if _nt.lower() == "off" else (_nt or DEFAULT_NTFY_TOPIC)
+NTFY_TOPIC = "" if _nt.lower() == "off" else _nt
 NTFY_SERVER = (os.environ.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/")
 RENDER_URL = os.environ.get("RENDER_EXTERNAL_URL") or ""
 try:
@@ -54,10 +53,13 @@ SIGNAL_TIMERS = {}
 SENT_TG_KEYS = {}
 LAST_CLEANUP_TS = time.time()
 COOLDOWN = {}
+LAST_SL = {}          # {tkey: {"side": "SELL", "until": ts}} — SL yo'nalish himoyasi
 HISTORY = []
 CANDLE_CACHE = {}
 LAST_TG_API_SEND = 0
 STATS_FILE = os.environ.get("STATS_FILE", "/tmp/stats.json")
+STATE_MEM_LOCK = threading.RLock()
+STATE_VER = {"n": 0, "pushed": 0}
 
 
 def _esc(val):
@@ -173,9 +175,10 @@ def cleanup_memory():
     global LAST_CLEANUP_TS, SENT_TG_KEYS
     now_ts = time.time()
     if now_ts - LAST_CLEANUP_TS > 600:
-        cutoff = now_ts - 7200
-        SENT_TG_KEYS = {k: v for k, v in SENT_TG_KEYS.items() if v > cutoff}
-        LAST_CLEANUP_TS = now_ts
+        cutoff = now_ts - 14400
+        with STATE_MEM_LOCK:
+            SENT_TG_KEYS = {k: v for k, v in SENT_TG_KEYS.items() if v > cutoff}
+            LAST_CLEANUP_TS = now_ts
         gc.collect()
 
 
@@ -183,15 +186,19 @@ def load_history():
     global HISTORY
     try:
         with open(STATS_FILE, "r", encoding="utf-8") as f:
-            HISTORY = json.load(f)[-300:]
+            with STATE_MEM_LOCK:
+                HISTORY = json.load(f)[-300:]
     except Exception:
-        HISTORY = []
+        with STATE_MEM_LOCK:
+            HISTORY = []
 
 
 def save_history():
     try:
+        with STATE_MEM_LOCK:
+            snap = list(HISTORY[-300:])
         with open(STATS_FILE, "w", encoding="utf-8") as f:
-            json.dump(HISTORY[-300:], f, ensure_ascii=False)
+            json.dump(snap, f, ensure_ascii=False)
     except Exception:
         pass
 
@@ -229,32 +236,38 @@ def _upstash(cmd, timeout=6):
 
 
 def _state_snapshot():
-    timers = {}
-    for k, v in list(SIGNAL_TIMERS.items()):
-        d = dict(v)
-        for f in ("entry_dt", "end_dt"):
-            if isinstance(d.get(f), datetime):
-                d[f] = d[f].isoformat()
-        timers[k] = d
-    cutoff = time.time() - 7200
-    recent_keys = {k: v for k, v in list(SENT_TG_KEYS.items()) if v > cutoff}
-    return {
-        "history": list(HISTORY)[-300:],
-        "cooldown": dict(COOLDOWN),
-        "timers": timers,
-        "sent_keys": recent_keys,
-        "saved": int(time.time()),
-        "pro2y": PRO2.get("result"),
-        "pro2y_updated": PRO2.get("updated", 0),
-        "bt": BT.get("result"),
-        "bt_updated": BT.get("updated", 0),
-    }
+    with STATE_MEM_LOCK:
+        timers = {}
+        for k, v in SIGNAL_TIMERS.items():
+            d = dict(v)
+            for f in ("entry_dt", "end_dt"):
+                if isinstance(d.get(f), datetime):
+                    d[f] = d[f].isoformat()
+            timers[k] = d
+        cutoff = time.time() - 14400
+        recent_keys = {k: v for k, v in SENT_TG_KEYS.items() if v > cutoff}
+        return {
+            "history": list(HISTORY)[-300:],
+            "cooldown": dict(COOLDOWN),
+            "last_sl": dict(LAST_SL),
+            "timers": timers,
+            "sent_keys": recent_keys,
+            "saved": int(time.time()),
+            "pro2y": PRO2.get("result"),
+            "pro2y_updated": PRO2.get("updated", 0),
+            "bt": BT.get("result"),
+            "bt_updated": BT.get("updated", 0),
+        }
 
 
-def _push_state():
+def _push_state(ver, payload_str):
     with STATE_LOCK:
+        if ver < STATE_VER["pushed"]:
+            return
         try:
-            _upstash(["SET", STATE_KEY, json.dumps(_state_snapshot(), ensure_ascii=False)])
+            res = _upstash(["SET", STATE_KEY, payload_str])
+            if res is not None:
+                STATE_VER["pushed"] = ver
         except Exception:
             traceback.print_exc()
 
@@ -262,7 +275,11 @@ def _push_state():
 def save_state():
     save_history()
     if PERSIST_ON:
-        threading.Thread(target=_push_state, daemon=True).start()
+        with STATE_MEM_LOCK:
+            STATE_VER["n"] += 1
+            ver = STATE_VER["n"]
+            payload_str = json.dumps(_state_snapshot(), ensure_ascii=False)
+        threading.Thread(target=_push_state, args=(ver, payload_str), daemon=True).start()
 
 
 def load_state():
@@ -273,20 +290,23 @@ def load_state():
         if raw:
             try:
                 snap = json.loads(raw)
-                HISTORY = list(snap.get("history", []))[-300:]
-                if snap.get("pro2y"):
-                    PRO2["result"], PRO2["updated"] = snap["pro2y"], snap.get("pro2y_updated", 0)
-                    _apply_validation(snap["pro2y"])
-                if snap.get("bt"):
-                    BT["result"], BT["updated"] = snap["bt"], snap.get("bt_updated", 0)
-                if snap.get("sent_keys"):
-                    SENT_TG_KEYS.update({k: float(v) for k, v in snap["sent_keys"].items()})
-                COOLDOWN.update({k: float(v) for k, v in snap.get("cooldown", {}).items()})
-                for k, v in snap.get("timers", {}).items():
-                    for f in ("entry_dt", "end_dt"):
-                        if isinstance(v.get(f), str):
-                            v[f] = datetime.fromisoformat(v[f])
-                    SIGNAL_TIMERS[k] = v
+                with STATE_MEM_LOCK:
+                    HISTORY = list(snap.get("history", []))[-300:]
+                    if snap.get("pro2y"):
+                        PRO2["result"], PRO2["updated"] = snap["pro2y"], snap.get("pro2y_updated", 0)
+                        _apply_validation(snap["pro2y"])
+                    if snap.get("bt"):
+                        BT["result"], BT["updated"] = snap["bt"], snap.get("bt_updated", 0)
+                    if snap.get("sent_keys"):
+                        SENT_TG_KEYS.update({k: float(v) for k, v in snap["sent_keys"].items()})
+                    COOLDOWN.update({k: float(v) for k, v in snap.get("cooldown", {}).items()})
+                    if snap.get("last_sl"):
+                        LAST_SL.update(snap["last_sl"])
+                    for k, v in snap.get("timers", {}).items():
+                        for f in ("entry_dt", "end_dt"):
+                            if isinstance(v.get(f), str):
+                                v[f] = datetime.fromisoformat(v[f])
+                        SIGNAL_TIMERS[k] = v
                 print("Holat tiklandi: %d natija, %d ochiq signal" % (len(HISTORY), len(SIGNAL_TIMERS)))
                 return
             except Exception:
@@ -300,7 +320,8 @@ def _today_start_ts():
 
 def get_today_r():
     t0 = _today_start_ts()
-    return round(sum(r.get("r", 0) for r in HISTORY if r["ts"] >= t0), 2)
+    with STATE_MEM_LOCK:
+        return round(sum(r.get("r", 0) for r in HISTORY if r["ts"] >= t0), 2)
 
 
 def check_daily_guard():
@@ -337,7 +358,8 @@ def daily_summary_if_due():
     if now.hour == 23 and now.minute >= 50 and SUMMARY_DATE["d"] != d:
         SUMMARY_DATE["d"] = d
         t0 = _today_start_ts()
-        rows = [r for r in HISTORY if r["ts"] >= t0]
+        with STATE_MEM_LOCK:
+            rows = [r for r in HISTORY if r["ts"] >= t0]
         if rows:
             w = sum(1 for r in rows if r["pips"] > 0)
             lines = "\n".join(f"• {_esc(r['name'])} {r['side']} → {r['reason']} ({r.get('r', 0):+.2f}R)" for r in rows[-8:])
@@ -347,40 +369,46 @@ def daily_summary_if_due():
         alert_send(text)
 
 
-def record_result(name, s, now_price, pip_size, reason, now_ts, persist=True):
-    entry, side = s["entry"], s["sig"]
-    if reason == "TP":
-        pips = int(s["tp_pips"])
-    elif reason == "SL":
-        pips = -int(s["sl_pips"])
-    elif side == "BUY":
-        pips = int((now_price - entry) / pip_size)
+def record_result(name, s, exit_price, pip_size, reason, now_ts, persist=True):
+    """Real yopilish narxidan haqiqiy pips va R hisoblaydi; dublikat yozishdan himoyalangan."""
+    entry, side = float(s["entry"]), s["sig"]
+    exit_price = float(exit_price)
+    if side == "BUY":
+        pips = int(round((exit_price - entry) / pip_size))
     else:
-        pips = int((entry - now_price) / pip_size)
+        pips = int(round((entry - exit_price) / pip_size))
     try:
         score = int(str(s.get("score", "0/10")).split("/")[0])
     except Exception:
         score = 0
+    entry_ts = int(s["entry_dt"].timestamp()) if isinstance(s.get("entry_dt"), datetime) else 0
     r_mult = round(pips / max(1, int(s["sl_pips"])), 2)
     rec = {
         "name": name, "side": side, "strategy": s.get("menu_type", ""), "entry": entry,
+        "exit": round(exit_price, 2 if pip_size < 1 else 1),
         "reason": reason, "pips": pips, "r": r_mult, "ts": int(now_ts),
-        "entry_ts": int(s["entry_dt"].timestamp()) if isinstance(s.get("entry_dt"), datetime) else 0,
-        "score": score
+        "planned_sl_pips": int(s["sl_pips"]), "planned_tp_pips": int(s["tp_pips"]),
+        "entry_ts": entry_ts, "score": score
     }
-    HISTORY.append(rec)
-    del HISTORY[:-300]
+    with STATE_MEM_LOCK:
+        for old in HISTORY[-30:]:
+            if entry_ts and old.get("entry_ts") == entry_ts and old.get("name") == name and old.get("side") == side:
+                return old
+        HISTORY.append(rec)
+        del HISTORY[:-300]
     if persist:
         save_history()
     return rec
 
 
 def get_stats():
-    n = len(HISTORY)
-    wins = sum(1 for r in HISTORY if r["pips"] > 0)
-    tp = sum(1 for r in HISTORY if r["reason"] == "TP")
-    sl = sum(1 for r in HISTORY if r["reason"] == "SL")
-    rr = [r["r"] for r in HISTORY if "r" in r]
+    with STATE_MEM_LOCK:
+        hist = list(HISTORY)
+    n = len(hist)
+    wins = sum(1 for r in hist if r["pips"] > 0)
+    tp = sum(1 for r in hist if r["reason"] == "TP")
+    sl = sum(1 for r in hist if r["reason"] == "SL")
+    rr = [r["r"] for r in hist if "r" in r]
     pos = sum(x for x in rr if x > 0)
     neg = -sum(x for x in rr if x < 0)
 
@@ -403,21 +431,21 @@ def get_stats():
                 "pf": round(gp / gn, 2) if gn > 0 else None}
 
     by_type = {}
-    for r in HISTORY:
+    for r in hist:
         by_type.setdefault(r.get("strategy") or "-", []).append(r)
-    scored = [r for r in HISTORY if r.get("score")]
+    scored = [r for r in hist if r.get("score")]
     by_score = {
         "9-10 ball": [r for r in scored if r["score"] >= 9],
         "7-8 ball": [r for r in scored if 7 <= r["score"] <= 8],
         "6 va past": [r for r in scored if r["score"] <= 6],
     }
     by_asset = {
-        "Oltin (GOLD)": [r for r in HISTORY if "GOLD" in r["name"]],
-        "Bitcoin (BTC)": [r for r in HISTORY if "BTC" in r["name"]],
+        "Oltin (GOLD)": [r for r in hist if "GOLD" in r["name"]],
+        "Bitcoin (BTC)": [r for r in hist if "BTC" in r["name"]],
     }
     by_scheme = {
-        "Asosiy sxema": [r for r in HISTORY if "PRO" not in r["name"]],
-        "PRO sxema": [r for r in HISTORY if "PRO" in r["name"]],
+        "Asosiy sxema": [r for r in hist if "PRO" not in r["name"]],
+        "PRO sxema": [r for r in hist if "PRO" in r["name"]],
     }
     return {
         "by_type": {k: grp(v) for k, v in by_type.items()},
@@ -426,7 +454,7 @@ def get_stats():
         "by_scheme": {k: grp(v) for k, v in by_scheme.items() if v},
         "total": n, "wins": wins, "losses": n - wins, "tp": tp, "sl": sl, "expired": n - tp - sl,
         "winrate": round(wins * 100.0 / n, 1) if n else None,
-        "total_pips": sum(r["pips"] for r in HISTORY),
+        "total_pips": sum(r["pips"] for r in hist),
         "r_n": len(rr), "total_r": round(sum(rr), 2),
         "avg_r": round(sum(rr) / len(rr), 2) if rr else None,
         "profit_factor": round(pos / neg, 2) if neg > 0 else None,
@@ -435,7 +463,7 @@ def get_stats():
         "worst_r": round(min(rr), 2) if rr else None,
         "max_win_streak": max_w, "max_loss_streak": max_l,
         "today_r": get_today_r(),
-        "last": HISTORY[-30:][::-1]
+        "last": hist[-30:][::-1]
     }
 
 
@@ -586,12 +614,14 @@ def format_bt_text():
 
 
 def get_signal_rate():
-    if not HISTORY:
+    with STATE_MEM_LOCK:
+        hist = list(HISTORY)
+    if not hist:
         return None
     now = time.time()
-    first = min(r["ts"] for r in HISTORY)
+    first = min(r["ts"] for r in hist)
     days = max(1.0, min(7.0, (now - first) / 86400.0))
-    n = sum(1 for r in HISTORY if r["ts"] >= now - 7 * 86400)
+    n = sum(1 for r in hist if r["ts"] >= now - 7 * 86400)
     return {"n": n, "days": round(days, 1), "per_day": round(n / days, 1)}
 
 
@@ -736,7 +766,8 @@ def _offset(yf_sym):
 
 def get_live_spot_info(yf_sym):
     now_ts = time.time()
-    cached = SPOT_CACHE.get(yf_sym)
+    with STATE_MEM_LOCK:
+        cached = SPOT_CACHE.get(yf_sym)
     if cached and now_ts - cached[0] < 5:
         return cached[1]
     off = _offset(yf_sym)
@@ -747,20 +778,23 @@ def get_live_spot_info(yf_sym):
                 price = float(fetch_json("https://api.coinbase.com/v2/prices/BTC-USD/spot", 3)["data"]["amount"])
             except Exception:
                 price = float(fetch_json("https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT", 3)["result"]["list"][0]["lastPrice"])
-            if price:
+            if price > 0:
                 info = {"price": price + off, "bid": price + off, "ask": price + off, "spread": 0.0}
         elif yf_sym == "GC=F":
             raw = fetch_json("https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD", 3)
             sp = raw[0]["spreadProfilePrices"][0]
             bid, ask = float(sp["bid"]), float(sp["ask"])
-            info = {"price": bid + off, "bid": bid + off, "ask": ask + off, "spread": round(max(0.0, ask - bid), 2)}
+            if bid > 0 and ask >= bid:
+                info = {"price": bid + off, "bid": bid + off, "ask": ask + off, "spread": round(max(0.0, ask - bid), 2)}
     except Exception:
         pass
     if info:
-        SPOT_CACHE[yf_sym] = (now_ts, info)
-    elif cached:
+        with STATE_MEM_LOCK:
+            SPOT_CACHE[yf_sym] = (now_ts, info)
+        return info
+    if cached and now_ts - cached[0] < 120:
         return cached[1]
-    return info
+    return None
 
 
 CB_GRAN = {"5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
@@ -774,7 +808,8 @@ def fetch_coinbase_candles(interval):
 def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F", keep=140):
     key = (symbol, interval, rng)
     now_ts = time.time()
-    cached = CANDLE_CACHE.get(key)
+    with STATE_MEM_LOCK:
+        cached = CANDLE_CACHE.get(key)
     ttl = 900 if interval == "1d" else 15
     if cached and now_ts - cached[0] < ttl:
         candles = [c[:] for c in cached[1]]
@@ -791,7 +826,8 @@ def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F", keep=140):
             if symbol == "BTC-USD" and interval in CB_GRAN:
                 try:
                     cb = fetch_coinbase_candles(interval)[-keep:]
-                    CANDLE_CACHE[key] = (now_ts, [c[:] for c in cb])
+                    with STATE_MEM_LOCK:
+                        CANDLE_CACHE[key] = (now_ts, [c[:] for c in cb])
                 except Exception:
                     cb = None
             if cb:
@@ -809,11 +845,13 @@ def fetch_tf_candles(interval, rng, spot_price, symbol="GC=F", keep=140):
                     vol = (q["volume"][i] if q.get("volume") else 0) or 100
                     candles.append([ts[i], float(q["open"][i]), float(q["high"][i]), float(q["low"][i]), float(q["close"][i]), float(vol)])
             candles = candles[-keep:]
-            CANDLE_CACHE[key] = (now_ts, [c[:] for c in candles])
+            with STATE_MEM_LOCK:
+                CANDLE_CACHE[key] = (now_ts, [c[:] for c in candles])
     if spot_price and candles and candles[-1][4] > 0:
         diff = float(spot_price) - candles[-1][4]
-        for c in candles:
-            c[1] += diff; c[2] += diff; c[3] += diff; c[4] += diff
+        if abs(diff) / candles[-1][4] <= 0.05:
+            for c in candles:
+                c[1] += diff; c[2] += diff; c[3] += diff; c[4] += diff
     return candles
 
 
@@ -846,7 +884,9 @@ def evaluate_asset_strict(item):
         macro = get_gov_macro_filter()
         dxy_dir, us10y_dir = macro["dxy_dir"], macro["us10y_dir"]
         session_name = get_bank_session(now_uz, macro["desc"])
-        now_price = float(spot if spot else c_m5[-1][4])
+        bid_price = float(spot_info["bid"] if (spot_info and spot_info.get("bid")) else c_m5[-1][4])
+        ask_price = float(spot_info["ask"] if (spot_info and spot_info.get("ask")) else (bid_price + live_spread))
+        now_price = bid_price
         dec, pip_size = item["dec"], item["pip"]
 
         trader_signal, trader_status, trader_dur = "WAIT", "", 60
@@ -893,23 +933,24 @@ def evaluate_asset_strict(item):
                 trader_status = f"⏳ KUZATUV ({'BUY' if trader_buy_pct >= 50 else 'SELL'} {max(trader_buy_pct, trader_sell_pct)}%)"
                 trader_dur = 60
 
-            t_saved = TRADER_TIMERS.get(sym)
-            if not t_saved or t_saved["sig"] != trader_signal or now_uz >= t_saved["exit_dt"]:
-                if t_saved and t_saved["sig"] in ["BUY", "SELL"] and t_saved["sig"] != trader_signal:
-                    old_dir, old_en = t_saved["sig"], t_saved["entry"]
-                    tr_pips = int((now_price - old_en) / pip_size) if old_dir == "BUY" else int((old_en - now_price) / pip_size)
-                    tg_send(f"🐋 <b>TOP TREYDERLAR CHIQDI</b>\n{_esc(item['xm'])} ({old_dir}): {old_en} ➔ {round(now_price, dec)} ({tr_pips:+d}p)")
-                enter_dt, exit_dt = now_uz, now_uz + timedelta(minutes=trader_dur)
-                t_entry = round(now_price, dec)
-                TRADER_TIMERS[sym] = {"sig": trader_signal, "enter_dt": enter_dt, "exit_dt": exit_dt, "entry": t_entry}
-                if trader_signal in ["BUY", "SELL"]:
-                    tk_key = f"TR_{sym}_{trader_signal}_{enter_dt.strftime('%Y%m%d%H%M')}"
-                    if tk_key not in SENT_TG_KEYS:
-                        SENT_TG_KEYS[tk_key] = now_ts
-                        tg_send(f"🐋 <b>TOP TREYDERLAR KIRDI</b>\n{_esc(item['xm'])}: <b>{trader_signal} ({max(trader_buy_pct, trader_sell_pct)}%)</b>\nKirish: {t_entry}")
-            else:
-                enter_dt, exit_dt = t_saved["enter_dt"], t_saved["exit_dt"]
-                t_entry = t_saved.get("entry", round(now_price, dec))
+            with STATE_MEM_LOCK:
+                t_saved = TRADER_TIMERS.get(sym)
+                if not t_saved or t_saved["sig"] != trader_signal or now_uz >= t_saved["exit_dt"]:
+                    if t_saved and t_saved["sig"] in ["BUY", "SELL"] and t_saved["sig"] != trader_signal:
+                        old_dir, old_en = t_saved["sig"], t_saved["entry"]
+                        tr_pips = int((now_price - old_en) / pip_size) if old_dir == "BUY" else int((old_en - now_price) / pip_size)
+                        tg_send(f"🐋 <b>TOP TREYDERLAR CHIQDI</b>\n{_esc(item['xm'])} ({old_dir}): {old_en} ➔ {round(now_price, dec)} ({tr_pips:+d}p)")
+                    enter_dt, exit_dt = now_uz, now_uz + timedelta(minutes=trader_dur)
+                    t_entry = round(now_price, dec)
+                    TRADER_TIMERS[sym] = {"sig": trader_signal, "enter_dt": enter_dt, "exit_dt": exit_dt, "entry": t_entry}
+                    if trader_signal in ["BUY", "SELL"]:
+                        tk_key = f"TR_{sym}_{trader_signal}_{enter_dt.strftime('%Y%m%d%H%M')}"
+                        if tk_key not in SENT_TG_KEYS:
+                            SENT_TG_KEYS[tk_key] = now_ts
+                            tg_send(f"🐋 <b>TOP TREYDERLAR KIRDI</b>\n{_esc(item['xm'])}: <b>{trader_signal} ({max(trader_buy_pct, trader_sell_pct)}%)</b>\nKirish: {t_entry}")
+                else:
+                    enter_dt, exit_dt = t_saved["enter_dt"], t_saved["exit_dt"]
+                    t_entry = t_saved.get("entry", round(now_price, dec))
             if trader_signal == "BUY":
                 trader_pips = int((now_price - t_entry) / pip_size)
             elif trader_signal == "SELL":
@@ -923,7 +964,8 @@ def evaluate_asset_strict(item):
         else:
             dres = decide_signal(item, c_m5, c_m15, c_h1, now_price, macro, now_uz, closed_mkt)
 
-        cd_hit, cd_exp = (7200, 3600) if scheme == "pro" else (1800, 900)
+        cd_hit, cd_exp = (14400, 3600) if scheme == "pro" else (10800, 1800)
+        sl_dir_cd = 28800 if scheme == "pro" else 21600
         signal, menu_type = dres["signal"], dres["menu_type"]
         tp_pips, sl_pips, dur_mins = dres["tp_pips"], dres["sl_pips"], dres["dur_mins"]
         tp1_pips = dres.get("tp1_pips", max(1, int(tp_pips * 0.5)))
@@ -937,115 +979,148 @@ def evaluate_asset_strict(item):
                 signal, menu_type = "WAIT", "⚠️ OLTIN SPRED KENG"
                 why_txt = f"Jonli spred yuqori (${live_spread:.2f} >= ${GOLD_MAX_SPREAD:.2f})"
 
-        s_saved = SIGNAL_TIMERS.get(tkey)
-        hit_reason = None
-        if s_saved and s_saved["sig"] in ["BUY", "SELL"]:
-            if s_saved["sig"] == "BUY":
-                if now_price >= s_saved["tp"]:
-                    hit_reason = f"✅ TAKE PROFIT (+{s_saved['tp_pips']} pips)"
-                elif now_price <= s_saved["sl"]:
-                    hit_reason = f"❌ STOP LOSS (-{s_saved['sl_pips']} pips)"
-            elif s_saved["sig"] == "SELL":
-                if now_price <= s_saved["tp"]:
-                    hit_reason = f"✅ TAKE PROFIT (+{s_saved['tp_pips']} pips)"
-                elif now_price >= s_saved["sl"]:
-                    hit_reason = f"❌ STOP LOSS (-{s_saved['sl_pips']} pips)"
+        with STATE_MEM_LOCK:
+            s_saved = SIGNAL_TIMERS.get(tkey)
+            hit_reason = None
+            hit_type = None
+            exit_px = now_price
 
-        if s_saved and s_saved["sig"] in ["BUY", "SELL"] and not hit_reason:
-            _sgn = 1 if s_saved["sig"] == "BUY" else -1
-            _pnl = (now_price - s_saved["entry"]) * _sgn / pip_size
-            _tpp, _slp = s_saved["tp_pips"], s_saved["sl_pips"]
-            _chg = False
-            if _pnl >= _slp and not s_saved.get("n_1r"):
-                s_saved["n_1r"] = _chg = True
-                alert_send(f"🛡️ <b>BITIM HOLATI: {_esc(item['xm'])} +1R foyda</b>\n\n{s_saved['sig']} {int(_pnl)}p foydada. SL ni kirish ({s_saved['entry']}) ga surish mumkin.")
-            if _pnl >= 0.8 * _tpp and not s_saved.get("n_tp80"):
-                s_saved["n_tp80"] = _chg = True
-                alert_send(f"🎯 <b>BITIM HOLATI: {_esc(item['xm'])} TP ga yaqin</b>\n\nNarx TP ({s_saved['tp']}) yo'lining 80% idan o'tdi.")
-            if _pnl <= -0.8 * _slp and not s_saved.get("n_sl80"):
-                s_saved["n_sl80"] = _chg = True
-                alert_send(f"⚠️ <b>BITIM HOLATI: {_esc(item['xm'])} SL ga yaqin</b>\n\nNarx SL ({s_saved['sl']}) ga yaqinlashdi (80%).")
-            if _chg:
-                save_state()
+            if s_saved and s_saved["sig"] in ["BUY", "SELL"]:
+                if s_saved["sig"] == "BUY":
+                    exit_px = bid_price
+                    if exit_px >= s_saved["tp"]:
+                        real_p = int(round((exit_px - s_saved["entry"]) / pip_size))
+                        hit_reason = f"✅ TAKE PROFIT ({real_p:+d} pips)"
+                        hit_type = "TP"
+                    elif exit_px <= s_saved["sl"]:
+                        real_p = int(round((exit_px - s_saved["entry"]) / pip_size))
+                        hit_reason = f"❌ STOP LOSS ({real_p:+d} pips)"
+                        hit_type = "SL"
+                elif s_saved["sig"] == "SELL":
+                    exit_px = ask_price
+                    if exit_px <= s_saved["tp"]:
+                        real_p = int(round((s_saved["entry"] - exit_px) / pip_size))
+                        hit_reason = f"✅ TAKE PROFIT ({real_p:+d} pips)"
+                        hit_type = "TP"
+                    elif exit_px >= s_saved["sl"]:
+                        real_p = int(round((s_saved["entry"] - exit_px) / pip_size))
+                        hit_reason = f"❌ STOP LOSS ({real_p:+d} pips)"
+                        hit_type = "SL"
 
-        if hit_reason:
-            close_key = f"CLOSE_{tkey}_{s_saved['entry_dt'].strftime('%Y%m%d%H%M')}"
-            if close_key not in SENT_TG_KEYS:
-                SENT_TG_KEYS[close_key] = now_ts
-                alert_send(f"🏁 <b>BITIM YOPILDI: {_esc(item['xm'])}</b>\n\n{hit_reason}\nKirish: <b>{s_saved['entry']}</b> ➔ Yopilish: <b>{round(now_price, dec)}</b>")
-            record_result(item["xm"], s_saved, now_price, pip_size, "TP" if "TAKE PROFIT" in hit_reason else "SL", now_ts, persist=False)
-            COOLDOWN[tkey] = now_ts + cd_hit
-            SIGNAL_TIMERS.pop(tkey, None)
-            s_saved = None
-            check_daily_guard()
+            state_changed = False
+            if s_saved and s_saved["sig"] in ["BUY", "SELL"] and not hit_reason:
+                _sgn = 1 if s_saved["sig"] == "BUY" else -1
+                _pnl = (exit_px - s_saved["entry"]) * _sgn / pip_size
+                _tpp, _slp = s_saved["tp_pips"], s_saved["sl_pips"]
+                if _pnl >= _slp and not s_saved.get("n_1r"):
+                    s_saved["n_1r"] = state_changed = True
+                    alert_send(f"🛡️ <b>BITIM HOLATI: {_esc(item['xm'])} +1R foyda</b>\n\n{s_saved['sig']} {int(_pnl)}p foydada. SL ni kirish ({s_saved['entry']}) ga surish mumkin.")
+                if _pnl >= 0.8 * _tpp and not s_saved.get("n_tp80"):
+                    s_saved["n_tp80"] = state_changed = True
+                    alert_send(f"🎯 <b>BITIM HOLATI: {_esc(item['xm'])} TP ga yaqin</b>\n\nNarx TP ({s_saved['tp']}) yo'lining 80% idan o'tdi.")
+                if _pnl <= -0.8 * _slp and not s_saved.get("n_sl80"):
+                    s_saved["n_sl80"] = state_changed = True
+                    alert_send(f"⚠️ <b>BITIM HOLATI: {_esc(item['xm'])} SL ga yaqin</b>\n\nNarx SL ({s_saved['sl']}) ga yaqinlashdi (80%).")
+
+            if hit_reason:
+                close_key = f"CLOSE_{tkey}_{s_saved['entry_dt'].strftime('%Y%m%d%H%M')}"
+                if close_key not in SENT_TG_KEYS:
+                    SENT_TG_KEYS[close_key] = now_ts
+                    record_result(item["xm"], s_saved, exit_px, pip_size, hit_type, now_ts, persist=False)
+                    alert_send(f"🏁 <b>BITIM YOPILDI: {_esc(item['xm'])}</b>\n\n{hit_reason}\nKirish: <b>{s_saved['entry']}</b> ➔ Yopilish: <b>{round(exit_px, dec)}</b>")
+                if hit_type == "SL":
+                    LAST_SL[tkey] = {"side": s_saved["sig"], "until": now_ts + sl_dir_cd}
+                elif hit_type == "TP":
+                    LAST_SL.pop(tkey, None)
+                COOLDOWN[tkey] = now_ts + cd_hit
+                SIGNAL_TIMERS.pop(tkey, None)
+                s_saved = None
+                state_changed = True
+                check_daily_guard()
+            elif s_saved and s_saved["sig"] in ["BUY", "SELL"] and now_uz >= s_saved["end_dt"]:
+                exp_key = f"EXPIRE_{tkey}_{s_saved['entry_dt'].strftime('%Y%m%d%H%M')}"
+                if exp_key not in SENT_TG_KEYS:
+                    SENT_TG_KEYS[exp_key] = now_ts
+                    rec = record_result(item["xm"], s_saved, exit_px, pip_size, "VAQT", now_ts, persist=False)
+                    alert_send(f"⌛ <b>SIGNAL MUDDATI TUGADI: {_esc(item['xm'])}</b>\n\nKirish: {s_saved['entry']} ➔ Joriy: {round(exit_px, dec)}\nNatija: <b>{rec['pips']:+d}p ({rec['r']:+.2f}R)</b>")
+                COOLDOWN[tkey] = now_ts + cd_exp
+                SIGNAL_TIMERS.pop(tkey, None)
+                s_saved = None
+                state_changed = True
+                check_daily_guard()
+
+            if signal in ["BUY", "SELL"] and now_ts < COOLDOWN.get(tkey, 0):
+                left_m = max(1, int((COOLDOWN[tkey] - now_ts) // 60))
+                signal, menu_type = "WAIT", "⏳ SOVUTISH"
+                why_txt = f"Oxirgi signal yopildi, sovutish ({left_m} daqiqa qoldi)"
+            last_sl_info = LAST_SL.get(tkey)
+            if signal in ["BUY", "SELL"] and last_sl_info and last_sl_info.get("side") == signal and now_ts < last_sl_info.get("until", 0):
+                left_m = max(1, int((last_sl_info["until"] - now_ts) // 60))
+                signal, menu_type = "WAIT", "⏳ SL HIMOYA"
+                why_txt = f"{signal} yo'nalishida SL yegan: {left_m} daqiqa kutiladi"
+            if signal in ["BUY", "SELL"] and get_today_r() <= -DAILY_LOSS_R:
+                signal, menu_type = "WAIT", "🛑 KUNLIK HIMOYA"
+                why_txt = f"Kunlik zarar chegarasi (-{DAILY_LOSS_R:g}R) yetdi"
+
+            pts = dres["score10"]
+            accuracy, score_txt = pts * 10, f"{pts}/10"
+            saved_active = bool(s_saved and s_saved["sig"] in ["BUY", "SELL"])
+
+            if (signal == "WAIT" and NEAR_ALERTS and NTFY_TOPIC and not closed_mkt and not saved_active
+                    and dres["ready"] >= 90 and dres.get("need") and now_ts >= COOLDOWN.get(tkey, 0)
+                    and get_today_r() > -DAILY_LOSS_R and now_ts - NEAR_SENT.get(tkey, 0) > 4 * 3600):
+                NEAR_SENT[tkey] = now_ts
+                threading.Thread(target=ntfy_send, daemon=True,
+                                 args=(f"👀 Signal yaqin: {item['xm']} ({dres['bias']})\nTayyorlik {dres['ready']}%. {dres['need']}", 2, ["eyes"])).start()
+
+            if not s_saved or (not saved_active and (s_saved["sig"] != signal or signal == "WAIT" or now_uz >= s_saved["end_dt"])):
+                s_entry_dt, s_end_dt = now_uz, now_uz + timedelta(minutes=dur_mins)
+                locked_entry = round(now_price, dec)
+                sgn = 1 if (signal if signal in ["BUY", "SELL"] else dres["bias"]) == "BUY" else -1
+                locked_tp = round(now_price + sgn * tp_pips * pip_size, dec)
+                locked_tp1 = round(now_price + sgn * tp1_pips * pip_size, dec)
+                locked_sl = round(now_price - sgn * sl_pips * pip_size, dec)
+                SIGNAL_TIMERS[tkey] = {
+                    "sig": signal, "menu_type": menu_type, "accuracy": accuracy, "score": score_txt,
+                    "tp_pips": tp_pips, "tp1_pips": tp1_pips, "sl_pips": sl_pips, "dur_mins": dur_mins,
+                    "entry_dt": s_entry_dt, "end_dt": s_end_dt,
+                    "entry": locked_entry, "tp": locked_tp, "tp1": locked_tp1, "sl": locked_sl
+                }
+                if signal in ["BUY", "SELL"]:
+                    open_key = f"OPEN_{tkey}_{signal}_{s_entry_dt.strftime('%Y%m%d%H%M')}"
+                    if open_key not in SENT_TG_KEYS:
+                        SENT_TG_KEYS[open_key] = now_ts
+                        em = "🟢" if signal == "BUY" else "🔴"
+                        ex = (f"\n• Spred: ${live_spread:.2f}" if (sym == "GC=F" and live_spread > 0) else "") + \
+                             (f"\n• Funding: {btc_funding:+.4f}%" if (sym == "BTC-USD" and btc_funding is not None) else "")
+                        alert_send(
+                            f"{em} <b>YANGI SIGNAL: {_esc(item['xm'])} — {signal} ({score_txt})</b>\n\n"
+                            f"📌 <b>{_esc(menu_type)}</b>\n🎯 Kirish: <b>{locked_entry}</b>\n"
+                            f"🥇 TP1 (BE): <b>{locked_tp1}</b> (+{tp1_pips}p)\n✅ TP2: <b>{locked_tp}</b> (+{tp_pips}p)\n"
+                            f"🛑 SL: <b>{locked_sl}</b> (-{sl_pips}p)\n⚖️ R:R 1:{round(tp_pips / max(1, sl_pips), 2)} | ADX: {adx}{ex}\n"
+                            f"🔎 {_esc(trust_of(item)[1])}\n⏰ {s_entry_dt.strftime('%H:%M')} ➔ {s_end_dt.strftime('%H:%M')} UZB"
+                        )
+                    state_changed = True
+            else:
+                signal, menu_type, accuracy = s_saved["sig"], s_saved["menu_type"], s_saved["accuracy"]
+                score_txt = s_saved.get("score", score_txt)
+                if signal in ["BUY", "SELL"]:
+                    why_txt = "Faol signal kuzatilmoqda (TP/SL/vaqt)"
+                tp_pips, sl_pips, dur_mins = s_saved["tp_pips"], s_saved["sl_pips"], s_saved["dur_mins"]
+                tp1_pips = s_saved.get("tp1_pips", max(1, int(tp_pips * 0.5)))
+                s_entry_dt, s_end_dt = s_saved["entry_dt"], s_saved["end_dt"]
+                locked_entry, locked_tp, locked_sl = s_saved["entry"], s_saved["tp"], s_saved["sl"]
+                locked_tp1 = s_saved.get("tp1", round(locked_entry + (tp1_pips if signal == "BUY" else -tp1_pips) * pip_size, dec))
+
+        if state_changed:
             save_state()
-        elif s_saved and s_saved["sig"] in ["BUY", "SELL"] and now_uz >= s_saved["end_dt"]:
-            rec = record_result(item["xm"], s_saved, now_price, pip_size, "VAQT", now_ts, persist=False)
-            alert_send(f"⌛ <b>SIGNAL MUDDATI TUGADI: {_esc(item['xm'])}</b>\n\nKirish: {s_saved['entry']} ➔ Joriy: {round(now_price, dec)}\nNatija: <b>{rec['pips']:+d}p ({rec['r']:+.2f}R)</b>")
-            COOLDOWN[tkey] = now_ts + cd_exp
-            SIGNAL_TIMERS.pop(tkey, None)
-            s_saved = None
-            check_daily_guard()
-            save_state()
 
-        if signal in ["BUY", "SELL"] and now_ts < COOLDOWN.get(tkey, 0):
-            signal, menu_type = "WAIT", "⏳ SOVUTISH"
-            why_txt = "Oxirgi signal yopildi, yangi signal oldidan sovutish"
-        if signal in ["BUY", "SELL"] and get_today_r() <= -DAILY_LOSS_R:
-            signal, menu_type = "WAIT", "🛑 KUNLIK HIMOYA"
-            why_txt = f"Kunlik zarar chegarasi (-{DAILY_LOSS_R:g}R) yetdi"
-
-        pts = dres["score10"]
-        accuracy, score_txt = pts * 10, f"{pts}/10"
-        saved_active = bool(s_saved and s_saved["sig"] in ["BUY", "SELL"])
-
-        if (signal == "WAIT" and NEAR_ALERTS and NTFY_TOPIC and not closed_mkt and not saved_active
-                and dres["ready"] >= 90 and dres.get("need") and now_ts >= COOLDOWN.get(tkey, 0)
-                and get_today_r() > -DAILY_LOSS_R and now_ts - NEAR_SENT.get(tkey, 0) > 4 * 3600):
-            NEAR_SENT[tkey] = now_ts
-            threading.Thread(target=ntfy_send, daemon=True,
-                             args=(f"👀 Signal yaqin: {item['xm']} ({dres['bias']})\nTayyorlik {dres['ready']}%. {dres['need']}", 2, ["eyes"])).start()
-
-        if not s_saved or (not saved_active and (s_saved["sig"] != signal or signal == "WAIT" or now_uz >= s_saved["end_dt"])):
-            s_entry_dt, s_end_dt = now_uz, now_uz + timedelta(minutes=dur_mins)
-            locked_entry = round(now_price, dec)
-            sgn = 1 if (signal if signal in ["BUY", "SELL"] else dres["bias"]) == "BUY" else -1
-            locked_tp = round(now_price + sgn * tp_pips * pip_size, dec)
-            locked_tp1 = round(now_price + sgn * tp1_pips * pip_size, dec)
-            locked_sl = round(now_price - sgn * sl_pips * pip_size, dec)
-            SIGNAL_TIMERS[tkey] = {
-                "sig": signal, "menu_type": menu_type, "accuracy": accuracy, "score": score_txt,
-                "tp_pips": tp_pips, "tp1_pips": tp1_pips, "sl_pips": sl_pips, "dur_mins": dur_mins,
-                "entry_dt": s_entry_dt, "end_dt": s_end_dt,
-                "entry": locked_entry, "tp": locked_tp, "tp1": locked_tp1, "sl": locked_sl
-            }
-            if signal in ["BUY", "SELL"]:
-                open_key = f"OPEN_{tkey}_{signal}_{s_entry_dt.strftime('%Y%m%d%H%M')}"
-                if open_key not in SENT_TG_KEYS:
-                    SENT_TG_KEYS[open_key] = now_ts
-                    em = "🟢" if signal == "BUY" else "🔴"
-                    ex = (f"\n• Spred: ${live_spread:.2f}" if (sym == "GC=F" and live_spread > 0) else "") + \
-                         (f"\n• Funding: {btc_funding:+.4f}%" if (sym == "BTC-USD" and btc_funding is not None) else "")
-                    alert_send(
-                        f"{em} <b>YANGI SIGNAL: {_esc(item['xm'])} — {signal} ({score_txt})</b>\n\n"
-                        f"📌 <b>{_esc(menu_type)}</b>\n🎯 Kirish: <b>{locked_entry}</b>\n"
-                        f"🥇 TP1 (BE): <b>{locked_tp1}</b> (+{tp1_pips}p)\n✅ TP2: <b>{locked_tp}</b> (+{tp_pips}p)\n"
-                        f"🛑 SL: <b>{locked_sl}</b> (-{sl_pips}p)\n⚖️ R:R 1:{round(tp_pips / max(1, sl_pips), 2)} | ADX: {adx}{ex}\n"
-                        f"🔎 {_esc(trust_of(item)[1])}\n⏰ {s_entry_dt.strftime('%H:%M')} ➔ {s_end_dt.strftime('%H:%M')} UZB"
-                    )
-                save_state()
+        if signal == "BUY":
+            live_pips = int(round((bid_price - locked_entry) / pip_size))
+        elif signal == "SELL":
+            live_pips = int(round((locked_entry - ask_price) / pip_size))
         else:
-            signal, menu_type, accuracy = s_saved["sig"], s_saved["menu_type"], s_saved["accuracy"]
-            score_txt = s_saved.get("score", score_txt)
-            if signal in ["BUY", "SELL"]:
-                why_txt = "Faol signal kuzatilmoqda (TP/SL/vaqt)"
-            tp_pips, sl_pips, dur_mins = s_saved["tp_pips"], s_saved["sl_pips"], s_saved["dur_mins"]
-            tp1_pips = s_saved.get("tp1_pips", max(1, int(tp_pips * 0.5)))
-            s_entry_dt, s_end_dt = s_saved["entry_dt"], s_saved["end_dt"]
-            locked_entry, locked_tp, locked_sl = s_saved["entry"], s_saved["tp"], s_saved["sl"]
-            locked_tp1 = s_saved.get("tp1", round(locked_entry + (tp1_pips if signal == "BUY" else -tp1_pips) * pip_size, dec))
-
-        live_pips = int((now_price - locked_entry) / pip_size) if signal == "BUY" else (int((locked_entry - now_price) / pip_size) if signal == "SELL" else 0)
+            live_pips = 0
         return {
             "name": item["xm"], "yf": sym, "closed": closed_mkt, "close_reason": close_reason,
             "signal": signal, "menu_type": menu_type, "accuracy": 0 if closed_mkt else accuracy,
@@ -1421,7 +1496,6 @@ def _agg_4h(h1_candles):
 
 
 def _normalize_candles(candles, dec):
-    """Lightweight Charts uchun takrorlanmagan, o'suvchi tartibdagi shamchalar."""
     by_ts = {}
     for c in candles:
         t = int(c[0])
