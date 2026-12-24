@@ -30,9 +30,9 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: XM_OFFSET_GOLD
-        value: "0"
-      - key: XM_OFFSET_BTC
         value: "0"
       - key: NEWS_BLOCKS
         value: ""
