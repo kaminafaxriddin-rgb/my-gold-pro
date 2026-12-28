@@ -2,39 +2,5 @@ services:
   - type: web
     name: my-gold-pro
     env: python
-    plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120
-    healthCheckPath: /health
-    autoDeploy: true
-    envVars:
-      - key: STRATEGY_MODE
-        value: normal
-      - key: DAILY_LOSS_R
-        value: "3"
-      - key: NEAR_ALERTS
-        value: "1"
-      - key: AUTO_BACKTEST
-        value: "0"
-      - key: ONLY_VALIDATED
-        value: "0"
-      - key: GOLD_MAX_SPREAD
-        value: "0.8"
-      - key: TELEGRAM_TOKEN
-        sync: false
-      - key: TELEGRAM_CHAT_ID
-        sync: false
-      - key: NTFY_TOPIC
-        sync: false
-      - key: UPSTASH_REDIS_REST_URL
-        sync: false
-      - key: UPSTASH_REDIS_REST_TOKEN
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: XM_OFFSET_GOLD
-        value: "0"
-      - key: NEWS_BLOCKS
-        value: ""
-      - key: ADMIN_KEY
-        sync: false
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
